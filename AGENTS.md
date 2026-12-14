@@ -23,6 +23,7 @@ infrastructure exist. No product features are implemented yet.
 | Revisiting a technology or design choice | [docs/architecture/decisions/](docs/architecture/decisions/README.md) |
 | Planning how to work | [docs/ai/agent-workflow.md](docs/ai/agent-workflow.md) |
 | Setting up a machine | [docs/development/setup.md](docs/development/setup.md) |
+| Handling secrets, dependencies, CI or agent permissions | [SECURITY.md](SECURITY.md) |
 
 ## Commands
 
@@ -92,8 +93,10 @@ pnpm dev --help                  # run the CLI from source
 - Before committing: run `pnpm verify` (plus `pnpm test:integration` when
   database code or test infrastructure changed), inspect the staged diff, and
   check for secrets, generated artifacts and unrelated changes.
-- Never amend published commits, force-push, push without explicit
-  permission, bypass hooks (`--no-verify`) or change git configuration.
+- Never amend commits, force-push, push without explicit permission,
+  bypass hooks (`--no-verify`), discard uncommitted work (`reset --hard`,
+  `clean -f`) or change git configuration. Claude Code hooks block these;
+  other agents must follow the rule on their own.
 
 ## Not built yet
 

@@ -21,3 +21,8 @@
   commands and read-only git are pre-approved; `git push` always asks;
   `.env` files are unreadable. Personal overrides belong in the git-ignored
   `.claude/settings.local.json`.
+- **Hooks** (`.claude/hooks/`): `PreToolUse` guards block history-rewriting
+  git commands, git config changes, shell access to environment files, and
+  edits to generated or vendored files. When blocked, read the reason and
+  change approach (for example, write files with the editor tools instead of
+  shell heredocs); never work around a guard. See [SECURITY.md](SECURITY.md).

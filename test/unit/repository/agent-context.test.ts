@@ -135,6 +135,20 @@ describe("Claude Code skills", () => {
   );
 });
 
+describe("Claude Code settings", () => {
+  it("registers hook scripts that exist", async () => {
+    const settings = await read(".claude/settings.json");
+    const scripts = [...settings.matchAll(/\.claude\/hooks\/[\w-]+\.ts/g)].map(
+      ([match]) => match,
+    );
+
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const script of scripts) {
+      expect(existsSync(path.join(repositoryRoot, script))).toBe(true);
+    }
+  });
+});
+
 describe("vendored skills", () => {
   it.each(vendoredSkills)("%s from skills-lock.json is committed", (skill) => {
     expect(projectSkillNames).toContain(skill);

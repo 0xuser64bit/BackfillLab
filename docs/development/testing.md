@@ -100,3 +100,17 @@ For non-trivial behavior, write the test first:
    error).
 3. Write the minimum code to pass, run the test again.
 4. Refactor with the test green, then run `pnpm verify`.
+
+## Continuous integration
+
+[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on every
+push to `main` and every pull request, in three parallel jobs:
+
+| Job | Runs |
+| --- | --- |
+| Format, lint, typecheck, unit tests, build | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test:unit`, `pnpm build`, CLI `--version`/`--help` smoke test |
+| PostgreSQL integration tests | `pnpm test:integration` (Docker is available on the runner) |
+| Dependency hygiene | `pnpm dedupe --check`, `pnpm audit --audit-level high` |
+
+All jobs install with `pnpm install --frozen-lockfile`. See
+[ADR 0010](../architecture/decisions/0010-ci-and-agent-guardrails.md).

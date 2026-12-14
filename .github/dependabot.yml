@@ -1,0 +1,30 @@
+# Keeps SHA-pinned GitHub Actions and npm dependencies current. Updates are
+# grouped to limit pull request noise and wait a week after release, in line
+# with pnpm's minimumReleaseAge policy (ADR 0003).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      development-dependencies:
+        dependency-type: development
+        update-types: [minor, patch]
+    commit-message:
+      prefix: chore
+      include: scope

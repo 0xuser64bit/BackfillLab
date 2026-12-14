@@ -74,6 +74,8 @@ Repository rules take precedence over plugin defaults:
 - You would need to weaken a check (disable a lint rule, skip a test, lower
   strictness, allow an install script) to make progress.
 - You are about to push, force anything, or rewrite history.
+- A repository hook blocked a command. Read its reason and change approach;
+  do not rephrase the command to get past the guard.
 
 ## Keeping context accurate
 
