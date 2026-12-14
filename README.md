@@ -37,3 +37,11 @@ node dist/cli/main.js --help
 | `pnpm test:integration` | Run PostgreSQL integration tests in a disposable container (Docker needed) |
 | `pnpm test:watch` | Re-run unit tests on change |
 | `pnpm clean` | Remove `dist/` |
+
+## Documentation
+
+- [AGENTS.md](AGENTS.md): engineering rules for humans and AI agents (start here)
+- [Product brief](docs/product/brief.md) and [architecture overview](docs/architecture/overview.md)
+- [Architecture decision records](docs/architecture/decisions/README.md)
+- [Development setup](docs/development/setup.md) and [testing strategy](docs/development/testing.md)
+- [Agent workflow](docs/ai/agent-workflow.md), plus [CLAUDE.md](CLAUDE.md) for Claude Code

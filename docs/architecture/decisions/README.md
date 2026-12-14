@@ -14,6 +14,7 @@ the code shows _what_.
 | [0006](0006-errors-exit-codes-and-output-streams.md) | Error, exit code and output stream conventions | Accepted |
 | [0007](0007-disposable-databases-only.md) | Operate only on provisioned disposable databases | Accepted |
 | [0008](0008-deterministic-verification-is-authoritative.md) | Deterministic verification decides pass/fail | Accepted |
+| [0009](0009-curated-agent-skills-and-plugins.md) | A small, pinned set of agent skills and plugins | Accepted |
 
 ## Writing a new ADR
 

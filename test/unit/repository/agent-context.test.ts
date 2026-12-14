@@ -17,15 +17,33 @@ async function listFiles(pattern: string): Promise<string[]> {
   return files.sort();
 }
 
-const contextDocuments = await listFiles(
-  "{AGENTS.md,CLAUDE.md,README.md,docs/**/*.md,.claude/agents/*.md,.claude/skills/*/**/*.md}",
-);
-const skillFiles = await listFiles(".claude/skills/*/SKILL.md");
-const agentFiles = await listFiles(".claude/agents/*.md");
-
 async function read(relativePath: string): Promise<string> {
   return readFile(path.join(repositoryRoot, relativePath), "utf8");
 }
+
+/** Third-party skills vendored by the `skills` CLI (see ADR 0009). */
+const vendoredSkills = Object.keys(
+  (JSON.parse(await read("skills-lock.json")) as { skills: object }).skills,
+);
+
+const skillFiles = await listFiles(".claude/skills/*/SKILL.md");
+const agentFiles = await listFiles(".claude/agents/*.md");
+const projectSkillNames = skillFiles.map((file) =>
+  path.basename(path.dirname(file)),
+);
+
+// First-party documents only: vendored skills are reviewed on update, but
+// their internal links are upstream's responsibility.
+const contextDocuments = (
+  await listFiles(
+    "{AGENTS.md,CLAUDE.md,README.md,docs/**/*.md,.claude/agents/*.md,.claude/skills/*/**/*.md}",
+  )
+).filter(
+  (file) =>
+    !vendoredSkills.some((skill) =>
+      file.startsWith(`.claude/skills/${skill}/`),
+    ),
+);
 
 function withoutFencedCode(markdown: string): string {
   return markdown.replace(/^```[\s\S]*?^```/gm, "");
@@ -47,6 +65,15 @@ function findBrokenReferences(file: string, markdown: string): string[] {
       const withoutAnchor = target.split("#")[0] ?? target;
       return !existsSync(path.resolve(directory, withoutAnchor));
     });
+}
+
+/** Items of a YAML block list (`key:` followed by `  - item` lines). */
+function frontmatterList(markdown: string, key: string): string[] {
+  const block = new RegExp(`^${key}:\\n((?:\\s+- .+\\n)+)`, "m").exec(markdown);
+  return (block?.[1] ?? "")
+    .split("\n")
+    .map((line) => line.replace(/^\s+- /, "").trim())
+    .filter((item) => item !== "");
 }
 
 /**
@@ -108,6 +135,12 @@ describe("Claude Code skills", () => {
   );
 });
 
+describe("vendored skills", () => {
+  it.each(vendoredSkills)("%s from skills-lock.json is committed", (skill) => {
+    expect(projectSkillNames).toContain(skill);
+  });
+});
+
 describe("Claude Code subagents", () => {
   it("exist", () => {
     expect(agentFiles.length).toBeGreaterThan(0);
@@ -118,5 +151,13 @@ describe("Claude Code subagents", () => {
 
     expect(keys?.get("name")).toBe(path.basename(file, ".md"));
     expect(keys?.get("description")).toMatch(/\S/);
+  });
+
+  it.each(agentFiles)("%s preloads only skills that exist", async (file) => {
+    const preloaded = frontmatterList(await read(file), "skills");
+
+    for (const skill of preloaded) {
+      expect(projectSkillNames).toContain(skill);
+    }
   });
 });

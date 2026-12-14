@@ -18,6 +18,7 @@ infrastructure exist. No product features are implemented yet.
 | Starting any task | [docs/architecture/overview.md](docs/architecture/overview.md) |
 | Deciding product behavior or scope | [docs/product/brief.md](docs/product/brief.md) |
 | Writing or changing tests | [docs/development/testing.md](docs/development/testing.md) |
+| Working on backfill semantics (batches, retries, checkpoints, invariants) | [.claude/skills/backfill-domain-knowledge/SKILL.md](.claude/skills/backfill-domain-knowledge/SKILL.md) |
 | Touching SQL or database code | ADRs [0004](docs/architecture/decisions/0004-real-postgresql-via-testcontainers.md), [0007](docs/architecture/decisions/0007-disposable-databases-only.md), [0008](docs/architecture/decisions/0008-deterministic-verification-is-authoritative.md) |
 | Revisiting a technology or design choice | [docs/architecture/decisions/](docs/architecture/decisions/README.md) |
 | Planning how to work | [docs/ai/agent-workflow.md](docs/ai/agent-workflow.md) |

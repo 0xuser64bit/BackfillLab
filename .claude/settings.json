@@ -18,5 +18,8 @@
     ],
     "ask": ["Bash(git push *)"],
     "deny": ["Read(./.env)", "Read(./.env.*)", "Read(!./.env.example)"]
+  },
+  "enabledPlugins": {
+    "superpowers@claude-plugins-official": true
   }
 }

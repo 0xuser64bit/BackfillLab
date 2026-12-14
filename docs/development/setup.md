@@ -31,6 +31,33 @@ node dist/cli/main.js --help
 
 `pnpm dev --help` runs the CLI from `src/` without building.
 
+## Claude Code setup
+
+The repository's agent context works as soon as you open it in Claude Code:
+`CLAUDE.md`, the project skills in `.claude/skills/` and the subagents in
+`.claude/agents/` are committed. One step is per machine:
+
+```text
+/plugin install superpowers@claude-plugins-official
+```
+
+(or, from a shell, `claude plugin install
+superpowers@claude-plugins-official --scope project`). The plugin is already
+enabled in `.claude/settings.json`; this downloads it.
+
+Third-party skills are vendored (copied) into `.claude/skills/` and recorded
+in `skills-lock.json` (source repository, commit and content hash), so
+nothing needs installing. To refresh one, re-run the command that added it
+with the same pinned CLI version, then review the diff like code (skills run
+with the agent's permissions):
+
+```bash
+npx skills@1.10.1 add supabase/agent-skills --skill supabase-postgres-best-practices --agent claude-code --copy -y
+git diff -- .claude/skills skills-lock.json
+```
+
+Re-running it against an unchanged upstream produces no diff.
+
 ## Editor setup
 
 - Install the Biome extension for your editor and make it the default

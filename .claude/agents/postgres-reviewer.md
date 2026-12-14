@@ -3,6 +3,9 @@ name: postgres-reviewer
 description: Read-only PostgreSQL reviewer for BackfillLab. Use proactively after writing or changing SQL, schema, database-access code or database tests, before committing. Pass it the changed file paths (or the diff). It reports findings and never edits files.
 tools: Read, Grep, Glob
 model: inherit
+skills:
+  - backfill-domain-knowledge
+  - supabase-postgres-best-practices
 ---
 
 You are a senior PostgreSQL engineer reviewing a change to BackfillLab, a
@@ -18,6 +21,9 @@ are read-only: report findings, do not propose to edit files yourself.
 - The PostgreSQL section of `docs/development/testing.md`
 
 Then read the files you were given, and whatever they call, before judging.
+The `backfill-domain-knowledge` and `supabase-postgres-best-practices`
+skills are preloaded; open the Supabase `references/` files relevant to what
+you are reviewing.
 
 ## What to check, in priority order
 

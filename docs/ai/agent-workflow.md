@@ -31,6 +31,8 @@ common way agents produce plausible but wrong work.
 
 | Situation | Use |
 | --- | --- |
+| Anything about batches, checkpoints, retries, idempotency, concurrency or invariants | Skill `backfill-domain-knowledge` |
+| Writing SQL, designing schema, reasoning about locks or query plans | Skill `supabase-postgres-best-practices` (vendored) |
 | Adding or changing a CLI command, option or output | Skill `adding-cli-commands` |
 | Writing a test that needs PostgreSQL | Skill `writing-postgres-integration-tests` |
 | Reviewing SQL, schema or database-access code | Subagent `postgres-reviewer` |
@@ -39,6 +41,28 @@ common way agents produce plausible but wrong work.
 
 Skills and subagents are loaded only when relevant; do not load them all up
 front.
+
+## Superpowers workflow skills
+
+The [Superpowers](https://github.com/obra/superpowers) plugin (declared in
+`.claude/settings.json`, see [ADR 0009](../architecture/decisions/0009-curated-agent-skills-and-plugins.md))
+provides disciplined versions of the loop above. Use them at these points:
+
+| Loop step | Superpowers skill |
+| --- | --- |
+| Understand / plan a new feature | `brainstorming`, then `writing-plans` |
+| Test first, implement | `test-driven-development` |
+| Something fails unexpectedly | `systematic-debugging` |
+| Verify | `verification-before-completion` |
+| Review | `requesting-code-review`, `receiving-code-review` |
+
+Repository rules take precedence over plugin defaults:
+
+- Design specs and plans that Superpowers writes under `docs/superpowers/`
+  are committed with the change they describe. Lasting decisions still go
+  into an ADR; the architecture overview stays the source of truth.
+- Superpowers' branch-finishing flow offers to push or open a pull request.
+  Here that always needs the user's explicit permission first.
 
 ## When to stop and ask
 
