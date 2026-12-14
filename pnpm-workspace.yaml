@@ -1,0 +1,14 @@
+# pnpm settings for this single-package repository (pnpm 11+ reads settings
+# from this file, not from .npmrc). No `packages:` key: only the root package.
+#
+# Supply-chain defaults we rely on (pnpm 12, see docs/development/setup.md):
+#   minimumReleaseAge: 1440   new versions must be at least one day old
+#   blockExoticSubdeps: true  only direct dependencies may use git/tarball URLs
+#   strictDepBuilds: true     unreviewed install scripts fail the install
+
+# Fail installation on an unsupported Node.js version instead of warning.
+engineStrict: true
+
+# Dependency install scripts are denied unless explicitly reviewed here.
+# Every entry must say why it is allowed or denied.
+allowBuilds: {}
