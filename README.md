@@ -10,6 +10,8 @@ scripts against disposable databases.
 
 - Node.js 26 (Active LTS) — see [`.nvmrc`](.nvmrc)
 - pnpm 12 — pinned via the `packageManager` field in [`package.json`](package.json)
+- Docker (or another Docker-compatible runtime) — only for integration tests,
+  which start a disposable PostgreSQL container via Testcontainers
 
 ## Getting started
 
@@ -32,5 +34,6 @@ node dist/cli/main.js --help
 | `pnpm fix`                          | Apply formatting, safe lint fixes and import ordering                        |
 | `pnpm test`                         | Run all Vitest projects                                                      |
 | `pnpm test:unit`                    | Run unit tests only (no Docker needed)                                       |
+| `pnpm test:integration`             | Run PostgreSQL integration tests in a disposable container (Docker needed)   |
 | `pnpm test:watch`                   | Re-run unit tests on change                                                  |
 | `pnpm clean`                        | Remove `dist/`                                                               |

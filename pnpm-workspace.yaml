@@ -11,4 +11,12 @@ engineStrict: true
 
 # Dependency install scripts are denied unless explicitly reviewed here.
 # Every entry must say why it is allowed or denied.
-allowBuilds: {}
+allowBuilds:
+  # Transitive via testcontainers -> dockerode. Both scripts only compile
+  # optional native SSH crypto (node-gyp); pure-JS fallbacks are used and SSH
+  # is only needed for remote Docker hosts over ssh://.
+  ssh2: false
+  cpu-features: false
+  # Transitive via dockerode's gRPC client. The postinstall script only prints
+  # a version-scheme warning for packages that depend on protobufjs directly.
+  protobufjs: false
