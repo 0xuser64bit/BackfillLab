@@ -13,3 +13,7 @@ dist/
 # Logs and OS noise
 *.log
 .DS_Store
+
+# Test artifacts (Vitest 5 writes reporter output under .vitest/)
+.vitest/
+coverage/

@@ -18,13 +18,25 @@
   "scripts": {
     "build": "tsc --project tsconfig.build.json",
     "clean": "node --eval \"import('node:fs').then((fs) => fs.rmSync('dist', { recursive: true, force: true }))\"",
-    "dev": "node src/cli/main.ts"
+    "dev": "node src/cli/main.ts",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "lint": "biome check --formatter-enabled=false --error-on-warnings .",
+    "fix": "biome check --write .",
+    "typecheck": "tsc --project tsconfig.json",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:watch": "vitest --project unit",
+    "verify": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test:unit && pnpm run build"
   },
   "dependencies": {
     "commander": "^15.1.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^26.6.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }
