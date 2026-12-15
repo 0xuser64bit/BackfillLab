@@ -42,6 +42,10 @@
   },
   "overrides": [
     {
+      "includes": ["src/cli/environment.ts"],
+      "linter": { "rules": { "style": { "noProcessEnv": "off" } } }
+    },
+    {
       "includes": ["test/fixtures/**"],
       "linter": {
         "rules": {

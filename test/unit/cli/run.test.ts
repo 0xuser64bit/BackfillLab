@@ -54,6 +54,17 @@ describe("runProgram", () => {
     expect(result.exitCode).toBe(ExitCode.Failure);
   });
 
+  it("only sets the exit code for a failure the command already reported", async () => {
+    const result = await run(() => {
+      throw new BackfillLabError("2 scenarios failed.", {
+        code: "RUN_FAILED",
+        alreadyReported: true,
+      });
+    });
+
+    expect(result).toEqual({ exitCode: ExitCode.Failure, stderr: "" });
+  });
+
   it("reports an unexpected error as an internal bug with its stack trace", async () => {
     const result = await run(async () => {
       throw new TypeError("cannot read properties of undefined");

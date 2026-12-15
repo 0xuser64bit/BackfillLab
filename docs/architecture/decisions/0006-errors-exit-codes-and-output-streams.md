@@ -13,7 +13,9 @@ directly cannot be tested in-process.
 ## Decision
 
 - **Exit codes** (`ExitCode` in `src/shared/errors.ts`): `0` success, `1`
-  failure, `2` invalid usage. New codes require an update to this ADR.
+  failure, `2` invalid usage, `130` interrupted by Ctrl+C or SIGTERM after
+  cleaning up (128 + SIGINT, as shells report it). New codes require an
+  update to this ADR.
 - **Expected failures** are `BackfillLabError`s carrying a message written
   for the user, a stable `code` (`SCREAMING_SNAKE_CASE`, prefixed by the
   owning module, for example `DATABASE_UNSAFE_TARGET`), an `exitCode` and an

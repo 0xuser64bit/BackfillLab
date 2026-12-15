@@ -14,7 +14,8 @@ import type { Logger } from "../shared/logger.ts";
  * - `CommanderError` (help, version, invalid usage): Commander has already
  *   written its own output, so only the exit code is derived here.
  * - `BackfillLabError`: expected failure; its message is logged without a
- *   stack trace and its `exitCode` is returned.
+ *   stack trace (unless the command already reported it) and its
+ *   `exitCode` is returned.
  * - anything else: an internal bug; logged with its stack trace.
  *
  * The program must be created with `exitOverride()` (see `createProgram`).
@@ -32,7 +33,9 @@ export async function runProgram(
       return error.exitCode === 0 ? ExitCode.Success : ExitCode.Usage;
     }
     if (error instanceof BackfillLabError) {
-      logger.error(`${error.message} [${error.code}]`);
+      if (!error.alreadyReported) {
+        logger.error(`${error.message} [${error.code}]`);
+      }
       return error.exitCode;
     }
     logger.error(
