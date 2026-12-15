@@ -19,6 +19,7 @@ the code shows _what_.
 | [0011](0011-runtime-disposable-postgresql.md) | Provision disposable PostgreSQL at runtime with Testcontainers | Accepted |
 | [0012](0012-unmodified-scripts-behind-a-fault-injecting-proxy.md) | Run unmodified backfill scripts behind a fault-injecting protocol proxy | Accepted |
 | [0013](0013-scenarios-are-typescript-modules.md) | Scenarios are TypeScript modules with SQL or command setup steps | Accepted |
+| [0014](0014-differential-verification-with-calibration.md) | Verify trials against a calibrated clean run, plus invariants | Accepted |
 
 ## Writing a new ADR
 
