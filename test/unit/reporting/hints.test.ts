@@ -1,0 +1,173 @@
+import { describe, expect, it } from "vitest";
+import type { TrialResult } from "../../../src/engine/result.ts";
+import { hintsFor } from "../../../src/reporting/hints.ts";
+import type { TableComparison } from "../../../src/verification/compare.ts";
+import {
+  DIVERGED_PRODUCTS,
+  divergedTrial,
+  faultTrial,
+  scenario,
+  trial,
+} from "../../support/results.ts";
+
+function titles(trials: TrialResult[]): string[] {
+  return hintsFor(scenario({ trials })).map((hint) => hint.title);
+}
+
+function withDifference(
+  difference: Partial<NonNullable<TableComparison["difference"]>>,
+): TableComparison {
+  const base = DIVERGED_PRODUCTS.difference;
+  if (base === undefined) {
+    throw new Error("fixture has no difference");
+  }
+  return {
+    ...DIVERGED_PRODUCTS,
+    difference: { ...base, changed: 0, ...difference },
+  };
+}
+
+function failingFault(
+  kind: "crash" | "ambiguous-commit" | "connection-loss",
+  table: TableComparison,
+): TrialResult {
+  return faultTrial(kind, 3, {
+    passed: false,
+    failures: [{ check: "state", message: "differs" }],
+    state: { matches: false, tables: [table] },
+  });
+}
+
+describe("hintsFor", () => {
+  it("gives no hints when every trial passed", () => {
+    expect(titles([trial(), faultTrial("crash", 3)])).toEqual([]);
+  });
+
+  it("names every trial behind a hint", () => {
+    const hints = hintsFor(
+      scenario({
+        trials: [
+          trial(),
+          divergedTrial(),
+          faultTrial("crash", 4),
+          { ...divergedTrial(), id: "crash@5" },
+        ],
+      }),
+    );
+
+    expect(hints).toEqual([
+      expect.objectContaining({
+        title: "Work is applied twice after a restart",
+        trials: ["crash@3", "crash@5"],
+      }),
+    ]);
+  });
+
+  it.each<[string, TrialResult]>([
+    [
+      "The backfill fails without any fault",
+      trial({
+        passed: false,
+        failures: [{ check: "execution", message: "failed (exit status 1)" }],
+      }),
+    ],
+    [
+      "Wrong even without interruptions",
+      trial({
+        passed: false,
+        failures: [{ check: "invariant", message: "3 rows violate it" }],
+      }),
+    ],
+    [
+      "Work is skipped after an interruption",
+      failingFault("crash", withDifference({ changed: 4, notApplied: 4 })),
+    ],
+    [
+      "Rows are lost or duplicated after an interruption",
+      failingFault("crash", withDifference({ extra: 2 })),
+    ],
+    [
+      "Running it again changes data",
+      trial({
+        id: "rerun",
+        kind: "rerun",
+        passed: false,
+        failures: [{ check: "state", message: "differs" }],
+      }),
+    ],
+    [
+      "It overwrites concurrent application writes",
+      trial({
+        id: "concurrent",
+        kind: "concurrent",
+        passed: false,
+        failures: [{ check: "invariant", message: "1 row violates it" }],
+      }),
+    ],
+    [
+      "It does not recover from interruptions",
+      faultTrial("crash", 2, {
+        passed: false,
+        failures: [{ check: "execution", message: "still failed" }],
+        execution: {
+          outcome: "failed",
+          attempts: [],
+          commits: 2,
+          rowsWritten: 0,
+          largestCommit: 0,
+          durationMs: 1,
+        },
+      }),
+    ],
+    [
+      "It hangs",
+      faultTrial("crash", 2, {
+        passed: false,
+        failures: [{ check: "execution", message: "timed out" }],
+        execution: {
+          outcome: "timed-out",
+          attempts: [],
+          commits: 2,
+          rowsWritten: 0,
+          largestCommit: 0,
+          durationMs: 1,
+        },
+      }),
+    ],
+    [
+      "Batches are too large",
+      trial({
+        passed: false,
+        failures: [
+          {
+            check: "limit",
+            message: "3 commits wrote more than 5 rows (largest: commit 4)",
+          },
+        ],
+      }),
+    ],
+    [
+      "It blocks the application",
+      trial({
+        passed: false,
+        failures: [
+          {
+            check: "limit",
+            message: "took locks that block application reads or writes",
+          },
+        ],
+      }),
+    ],
+  ])("suggests only “%s”", (title, failing) => {
+    expect(titles([failing])).toEqual([title]);
+  });
+
+  it("explains ambiguous commits on top of the state they left", () => {
+    expect(
+      titles([failingFault("ambiguous-commit", DIVERGED_PRODUCTS)]),
+    ).toEqual([
+      "Work is applied twice after a restart",
+      "A COMMIT that reported an error had succeeded",
+    ]);
+  });
+});

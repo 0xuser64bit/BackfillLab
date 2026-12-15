@@ -14,6 +14,7 @@ rather than by packages or services ([ADR 0001](decisions/0001-cli-first-modular
 | `src/scenario/` | The scenario vocabulary users write (`defineScenario`, fault kinds), validation with defaults (`validate.ts`), loading and discovery of `*.scenario.ts` files (`load.ts`) ([ADR 0013](decisions/0013-scenarios-are-typescript-modules.md)) | `src/database/` (default image), `src/shared/` |
 | `src/verification/` | Deciding whether a trial's final state is correct: catalog listing, calibration and fingerprints (`snapshot.ts`), per-table comparison with the clean run (`compare.ts`) and user invariants in read-only transactions (`invariants.ts`) ([ADR 0014](decisions/0014-differential-verification-with-calibration.md)) | `src/scenario/` |
 | `src/engine/` | Running a scenario end to end: seeded trial plans (`plan.ts`), template setup (`setup.ts`), one backfill execution with restarts (`execute.ts`), the concurrent workload (`workload.ts`) and the orchestrator that clones, runs and verifies every trial (`run-scenario.ts`) ([ADR 0015](decisions/0015-seeded-trial-plans-and-run-orchestration.md)) | `src/database/`, `src/runner/`, `src/scenario/`, `src/verification/`, `src/shared/` |
+| `src/reporting/` | Turning results into one versioned `RunReport` (`report.ts`) with rule-based hints (`hints.ts`), and rendering it for terminals, browsers (self-contained HTML), CI (JUnit XML) and job summaries (Markdown) ([ADR 0016](decisions/0016-one-report-model-four-renderings.md)) | `src/engine/` (result types), `src/runner/`, `src/verification/` |
 | `src/index.ts` | The package's public API: what scenario files import | `src/scenario/` |
 | `src/shared/` | Cross-cutting primitives with no product knowledge: `BackfillLabError`, `ExitCode`, `createLogger`, a seeded random generator (`random.ts`) and `mapWithLimit` (`concurrency.ts`) | nothing internal |
 
@@ -57,19 +58,15 @@ Details and rationale: [ADR 0006](decisions/0006-errors-exit-codes-and-output-st
   entry ([ADR 0002](decisions/0002-typescript-on-node-lts-without-a-bundler.md)).
 - No bundler, transpiler or runtime framework beyond Commander.
 
-## Planned modules (provisional)
+## How a scenario runs
 
-These names exist to orient future work. **None exist yet**; create each one
-only when the first feature that needs it is built, and revise this table
-when reality differs.
-
-| Planned module | Will own |
-| --- | --- |
-| `src/reporting/` | Rendering results for terminals and CI |
-
-Expected flow once built: CLI → load scenario → provision disposable database
-→ apply schema and seed data → run backfill with injected faults → verify
-invariants → report.
+Load and validate the scenario → start a disposable PostgreSQL server and an
+unprivileged role → build and freeze a template from the schema and seed
+steps → run the backfill twice without faults (expected state and
+calibration) → run each planned trial on its own clone, behind the
+fault-injecting proxy, restarting it after faults → verify each trial
+against the clean run, its invariants and limits → build one report and
+render it → drop every database and stop the server.
 
 ## Testing architecture
 

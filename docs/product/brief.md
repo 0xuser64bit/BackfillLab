@@ -76,8 +76,7 @@ capabilities above are implemented yet.
 - **Scenario definition** and **schema setup:** TypeScript modules with SQL
   file, inline SQL or command setup steps
   ([ADR 0013](../architecture/decisions/0013-scenarios-are-typescript-modules.md)).
-
-## Open questions for the first product milestones
-
-- **Report format:** human-readable terminal output first, plus a stable
-  machine-readable format for CI.
+- **Report format:** terminal text, plus a versioned JSON report, a
+  self-contained HTML report, JUnit XML and a Markdown summary, all rendered
+  from one model
+  ([ADR 0016](../architecture/decisions/0016-one-report-model-four-renderings.md)).

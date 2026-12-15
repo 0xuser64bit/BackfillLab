@@ -1,0 +1,206 @@
+import { describe, expect, it } from "vitest";
+import { escapeHtml, renderHtml } from "../../../src/reporting/html.ts";
+import {
+  attempt,
+  DIVERGED_PRODUCTS,
+  divergedTrial,
+  erroredScenario,
+  faultTrial,
+  notReachedTrial,
+  report,
+  scenario,
+  trial,
+} from "../../support/results.ts";
+
+const failing = () => report(scenario({ trials: [trial(), divergedTrial()] }));
+
+/** Markup that must never reach the page unescaped; `n` names its field. */
+const field = (n: number) => `<b data-x="F${n}">`;
+const escapedField = (n: number) => `&lt;b data-x=&quot;F${n}&quot;&gt;`;
+
+describe("renderHtml", () => {
+  it("is one self-contained document", () => {
+    const html = renderHtml(failing());
+
+    expect(html.startsWith("<!doctype html>")).toBe(true);
+    expect(html).not.toMatch(/<link\b|\ssrc=/i);
+    expect(html).not.toMatch(/(src|href)=["']?(https?:)?\/\//);
+    expect(html).not.toMatch(/@import|url\(/);
+    expect(html).toContain("<title>BackfillLab report: failed</title>");
+  });
+
+  it("states the verdict and shows the failing row beside the clean run's", () => {
+    const html = renderHtml(failing());
+
+    expect(html).toContain("Unsafe under interruption");
+    expect(html).toContain('<span class="pill fail">failed</span>');
+    expect(html).toContain(
+      '<td><code>125.00</code></td><td class="actual"><code>12500.00</code></td><td><code>1.25</code></td>',
+    );
+    expect(html).toContain("Work is applied twice after a restart");
+    expect(renderHtml(report(scenario()))).toContain("Safe to resume");
+  });
+
+  it("counts faults that were never reached apart from passes", () => {
+    const html = renderHtml(
+      report(scenario({ trials: [trial(), notReachedTrial()] })),
+    );
+
+    expect(html).toContain(
+      "<div><dt>Trials</dt><dd>1/2<small>passed</small></dd></div>",
+    );
+    expect(html).toContain(
+      "<div><dt>Not reached</dt><dd>1<small>fault never struck</small></dd></div>",
+    );
+    expect(html).toContain('<span class="pill skip">not reached</span>');
+  });
+
+  it("shows why a scenario could not be tested", () => {
+    const html = renderHtml(report(erroredScenario()));
+
+    expect(html).toContain('<span class="pill error">error</span>');
+    expect(html).toContain(
+      "<strong>Could not test this scenario</strong><pre>seed step seed.sql failed: relation &quot;missing&quot; does not exist</pre><small>SCENARIO_SETUP_FAILED</small>",
+    );
+  });
+
+  it("collapses passing scenarios when only failing trials are shown", () => {
+    const html = renderHtml(
+      report(
+        scenario(),
+        scenario({ name: "other", trials: [trial(), divergedTrial()] }),
+      ),
+    );
+
+    expect(html).toContain('<section class="scenario passed" id="prices">');
+    expect(html).toContain('<section class="scenario failed" id="other">');
+    expect(html).toContain('<p class="all-passed">2 trials passed.</p>');
+    expect(html).toContain('<input type="checkbox" id="only-failing" checked>');
+  });
+
+  it("escapes every value that comes from scenarios, backfills and databases", () => {
+    const difference = DIVERGED_PRODUCTS.difference;
+    if (difference === undefined) {
+      throw new Error("fixture has no difference");
+    }
+    const hostile = faultTrial("crash", 3, {
+      id: `crash@3${field(1)}`,
+      passed: false,
+      failures: [{ check: "state", message: field(2) }],
+      state: {
+        matches: false,
+        tables: [
+          {
+            ...DIVERGED_PRODUCTS,
+            table: field(3),
+            unreadable: field(4),
+            difference: {
+              ...difference,
+              samples: [
+                {
+                  kind: "changed",
+                  key: field(5),
+                  cause: "diverged",
+                  columns: [
+                    {
+                      column: field(6),
+                      expected: field(7),
+                      actual: field(8),
+                      original: field(9),
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+      stateSkipped: field(10),
+      invariants: [
+        {
+          name: field(11),
+          kind: "violations",
+          status: "failed",
+          message: field(12),
+          samples: [{ [field(13)]: field(14) }],
+        },
+        {
+          name: "preserved",
+          kind: "preserved",
+          status: "failed",
+          before: field(15),
+          after: field(16),
+        },
+      ],
+      execution: {
+        attempts: [
+          attempt({ result: { stderr: field(17) } }),
+          attempt({ attempt: 2, result: { stdout: field(18) } }),
+        ],
+      },
+      observations: {
+        ...trial().observations,
+        errors: [{ code: field(19), message: field(20), count: 1 }],
+        blockingLocks: [{ tag: "ALTER TABLE", sql: field(21) }],
+      },
+    });
+    const html = renderHtml(
+      report(
+        scenario({
+          name: field(22),
+          description: field(23),
+          file: `/work/${field(24)}.scenario.ts`,
+          notes: [field(25)],
+          comparison: {
+            tables: [
+              {
+                name: field(26),
+                schema: "public",
+                table: "t",
+                columns: [field(27)],
+                types: ["text"],
+                primaryKey: [],
+                partitioned: false,
+                comparedColumns: [field(27)],
+                nullnessColumns: [],
+              },
+            ],
+            exclusions: [
+              {
+                table: field(28),
+                column: field(29),
+                reason: "nondeterministic",
+                detail: field(30),
+              },
+            ],
+            ignoredTables: [],
+            unmatched: [],
+          },
+          trials: [trial(), hostile],
+        }),
+        erroredScenario({
+          name: "broken",
+          error: { code: field(31), message: field(32) },
+        }),
+      ),
+    );
+
+    expect(html).not.toMatch(/<b data-x/);
+    const missing = Array.from({ length: 32 }, (_, index) => index + 1).filter(
+      (n) => !html.includes(escapedField(n)),
+    );
+    expect(missing).toEqual([]);
+    // The one place user data lands in an attribute: copy-to-clipboard.
+    expect(html).toContain(
+      `data-copy="backfilllab run &#39;${escapedField(24)}.scenario.ts&#39; --seed 42 --trial &#39;crash@3${escapedField(1)}&#39;"`,
+    );
+  });
+});
+
+describe("escapeHtml", () => {
+  it("escapes markup and both kinds of quotes", () => {
+    expect(escapeHtml(`<a href="x" title='y'>&</a>`)).toBe(
+      "&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;",
+    );
+  });
+});

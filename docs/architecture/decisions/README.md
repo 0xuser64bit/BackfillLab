@@ -21,6 +21,7 @@ the code shows _what_.
 | [0013](0013-scenarios-are-typescript-modules.md) | Scenarios are TypeScript modules with SQL or command setup steps | Accepted |
 | [0014](0014-differential-verification-with-calibration.md) | Verify trials against a calibrated clean run, plus invariants | Accepted |
 | [0015](0015-seeded-trial-plans-and-run-orchestration.md) | Seeded trial plans, clone-per-trial orchestration and restart policy | Accepted |
+| [0016](0016-one-report-model-four-renderings.md) | One versioned report model, rendered for terminals, browsers and CI | Accepted |
 
 ## Writing a new ADR
 
