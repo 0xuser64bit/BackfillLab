@@ -1,7 +1,8 @@
 # Project site
 
-The static page deployed with Vercel: `index.html` (hand-written, no build
-step) and `report.html`, the HTML report of a real run of `examples/`.
+The static page at <https://backfilllab.vercel.app>, deployed with Vercel:
+`index.html` (hand-written, no build step) and `report.html`, the HTML
+report of a real run of `examples/`.
 
 ## Regenerate the example report
 
@@ -24,5 +25,8 @@ cd site
 vercel deploy --prod
 ```
 
-`vercel.json` sets a strict Content Security Policy: the page and the report
-are self-contained, load nothing from other origins and send no requests.
+The first `vercel` command links the folder to the `backfilllab` project
+and writes local state that is git-ignored and never uploaded
+(`.vercelignore`). `vercel.json` sets a strict Content Security Policy: the
+page and the report are self-contained, load nothing from other origins and
+send no requests.

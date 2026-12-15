@@ -1,0 +1,5 @@
+# Only the pages are published. Local Vercel state and environment files
+# (the CLI writes a token to one when the project is linked) never are.
+.vercel
+.env*
+README.md

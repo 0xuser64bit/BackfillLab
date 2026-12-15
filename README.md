@@ -9,6 +9,10 @@ exact commit boundaries, then checks that every interrupted run ends in the
 same state as an uninterrupted one. Every failure comes with the rows that
 differ, a likely cause and a one-line command that reproduces it.
 
+**[backfilllab.vercel.app](https://backfilllab.vercel.app)** · [an example
+HTML report](https://backfilllab.vercel.app/report) from a real run of the
+[examples](examples/README.md)
+
 ```text
 ✗ FAIL  prices-to-cents (in place, separate checkpoint)  · 10 trials · 1.3s
     ✓ clean               clean run: 18 commits, 2009 rows written

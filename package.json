@@ -14,7 +14,7 @@
     "idempotency",
     "cli"
   ],
-  "homepage": "https://github.com/0xuser64bit/BackfillLab#readme",
+  "homepage": "https://backfilllab.vercel.app",
   "bugs": {
     "url": "https://github.com/0xuser64bit/BackfillLab/issues"
   },
