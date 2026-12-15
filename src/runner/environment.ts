@@ -1,3 +1,5 @@
+import { RESERVED_VARIABLE } from "../scenario/scenario.ts";
+
 /**
  * Environment variables a backfill process inherits from the shell that runs
  * BackfillLab. Everything else (cloud credentials, `DATABASE_URL` values for
@@ -25,13 +27,6 @@ export const INHERITED_VARIABLES = [
   "PATHEXT",
   "WINDIR",
 ] as const;
-
-/**
- * Variables BackfillLab sets for every backfill process. Scenarios may not
- * set or inherit them: they always point at the disposable database.
- */
-export const RESERVED_VARIABLE =
-  /^(DATABASE_URL|PG[A-Z]+|BACKFILLLAB(_[A-Z]+)?)$/;
 
 export interface ChildConnection {
   readonly host: string;

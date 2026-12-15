@@ -18,6 +18,7 @@ the code shows _what_.
 | [0010](0010-ci-and-agent-guardrails.md) | Least-privilege CI and deterministic agent guardrails | Accepted |
 | [0011](0011-runtime-disposable-postgresql.md) | Provision disposable PostgreSQL at runtime with Testcontainers | Accepted |
 | [0012](0012-unmodified-scripts-behind-a-fault-injecting-proxy.md) | Run unmodified backfill scripts behind a fault-injecting protocol proxy | Accepted |
+| [0013](0013-scenarios-are-typescript-modules.md) | Scenarios are TypeScript modules with SQL or command setup steps | Accepted |
 
 ## Writing a new ADR
 

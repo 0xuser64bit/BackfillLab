@@ -11,6 +11,8 @@ rather than by packages or services ([ADR 0001](decisions/0001-cli-first-modular
 | `src/cli/` | Command definitions (`program.ts`), turning outcomes into exit codes (`run.ts`), and the composition root (`main.ts`) that wires process streams and argv | `src/shared/`, future feature modules |
 | `src/database/` | Starting the disposable PostgreSQL server (`startPostgresServer`) and the only code that creates, copies and drops databases (`createDatabaseManager`), guarded by generated names ([ADR 0011](decisions/0011-runtime-disposable-postgresql.md)) | `src/shared/` |
 | `src/runner/` | Running a backfill: PostgreSQL protocol framing (`protocol.ts`), per-connection commit tracking (`session.ts`), the fault-injecting proxy (`proxy.ts`), the process supervisor (`process.ts`) and the child environment allow-list (`environment.ts`) ([ADR 0012](decisions/0012-unmodified-scripts-behind-a-fault-injecting-proxy.md)) | `src/database/`, `src/scenario/`, `src/shared/` |
+| `src/scenario/` | The scenario vocabulary users write (`defineScenario`, fault kinds), validation with defaults (`validate.ts`), loading and discovery of `*.scenario.ts` files (`load.ts`) ([ADR 0013](decisions/0013-scenarios-are-typescript-modules.md)) | `src/database/` (default image), `src/shared/` |
+| `src/index.ts` | The package's public API: what scenario files import | `src/scenario/` |
 | `src/shared/` | Cross-cutting primitives with no product knowledge: `BackfillLabError`, `ExitCode`, `createLogger` | nothing internal |
 
 Test-only code lives outside `src/` and never ships:
@@ -61,7 +63,6 @@ when reality differs.
 
 | Planned module | Will own |
 | --- | --- |
-| `src/scenario/` | Loading a user's scenario: schema, seed data, faults, invariants |
 | `src/verification/` | Deterministic integrity assertions (ADR 0008) |
 | `src/reporting/` | Rendering results for terminals and CI |
 

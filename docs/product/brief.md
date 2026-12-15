@@ -67,16 +67,17 @@ Foundation only: project tooling, CLI skeleton (`--help`, `--version`), test
 conventions and real-PostgreSQL integration-test infrastructure. None of the
 capabilities above are implemented yet.
 
+## Decided questions
+
+- **Script contract:** the backfill is an unmodified command that reads
+  `DATABASE_URL`; BackfillLab observes and interrupts it through a
+  PostgreSQL protocol proxy
+  ([ADR 0012](../architecture/decisions/0012-unmodified-scripts-behind-a-fault-injecting-proxy.md)).
+- **Scenario definition** and **schema setup:** TypeScript modules with SQL
+  file, inline SQL or command setup steps
+  ([ADR 0013](../architecture/decisions/0013-scenarios-are-typescript-modules.md)).
+
 ## Open questions for the first product milestones
 
-These need a decision (and usually an ADR) before the related feature is
-built:
-
-- **Script contract:** how a backfill script is declared and invoked (default
-  export? batch callback? CLI wrapper?) and how BackfillLab observes batches.
-- **Scenario definition:** how a user describes schema, seed data, faults and
-  expected invariants (TypeScript module vs. declarative file).
-- **Schema setup:** how the user's schema reaches the disposable database
-  (SQL files, existing migration tool, or a callback).
 - **Report format:** human-readable terminal output first, plus a stable
   machine-readable format for CI.
