@@ -40,6 +40,17 @@
       }
     }
   },
+  "overrides": [
+    {
+      "includes": ["test/fixtures/**"],
+      "linter": {
+        "rules": {
+          "style": { "noProcessEnv": "off" },
+          "suspicious": { "noConsole": "off" }
+        }
+      }
+    }
+  ],
   "assist": {
     "enabled": true,
     "actions": {

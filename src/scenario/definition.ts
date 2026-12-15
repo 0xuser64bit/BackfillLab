@@ -79,8 +79,9 @@ export interface ScenarioDefinition {
   /** Creates the schema. Runs as the unprivileged role that owns the database. */
   readonly schema: SetupStep | readonly SetupStep[];
   /**
-   * Fills the database. SQL steps run after `setseed()` with the run's seed,
-   * so `random()` is reproducible; commands get it as `BACKFILLLAB_SEED`.
+   * Fills the database. Schema and seed SQL steps run in one session, after
+   * `setseed()` with the run's seed, so `random()` is reproducible; commands
+   * get the seed as `BACKFILLLAB_SEED`.
    */
   readonly seed?: SetupStep | readonly SetupStep[];
   readonly backfill: {

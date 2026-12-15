@@ -13,8 +13,9 @@ rather than by packages or services ([ADR 0001](decisions/0001-cli-first-modular
 | `src/runner/` | Running a backfill: PostgreSQL protocol framing (`protocol.ts`), per-connection commit tracking (`session.ts`), the fault-injecting proxy (`proxy.ts`), the process supervisor (`process.ts`) and the child environment allow-list (`environment.ts`) ([ADR 0012](decisions/0012-unmodified-scripts-behind-a-fault-injecting-proxy.md)) | `src/database/`, `src/scenario/`, `src/shared/` |
 | `src/scenario/` | The scenario vocabulary users write (`defineScenario`, fault kinds), validation with defaults (`validate.ts`), loading and discovery of `*.scenario.ts` files (`load.ts`) ([ADR 0013](decisions/0013-scenarios-are-typescript-modules.md)) | `src/database/` (default image), `src/shared/` |
 | `src/verification/` | Deciding whether a trial's final state is correct: catalog listing, calibration and fingerprints (`snapshot.ts`), per-table comparison with the clean run (`compare.ts`) and user invariants in read-only transactions (`invariants.ts`) ([ADR 0014](decisions/0014-differential-verification-with-calibration.md)) | `src/scenario/` |
+| `src/engine/` | Running a scenario end to end: seeded trial plans (`plan.ts`), template setup (`setup.ts`), one backfill execution with restarts (`execute.ts`), the concurrent workload (`workload.ts`) and the orchestrator that clones, runs and verifies every trial (`run-scenario.ts`) ([ADR 0015](decisions/0015-seeded-trial-plans-and-run-orchestration.md)) | `src/database/`, `src/runner/`, `src/scenario/`, `src/verification/`, `src/shared/` |
 | `src/index.ts` | The package's public API: what scenario files import | `src/scenario/` |
-| `src/shared/` | Cross-cutting primitives with no product knowledge: `BackfillLabError`, `ExitCode`, `createLogger` | nothing internal |
+| `src/shared/` | Cross-cutting primitives with no product knowledge: `BackfillLabError`, `ExitCode`, `createLogger`, a seeded random generator (`random.ts`) and `mapWithLimit` (`concurrency.ts`) | nothing internal |
 
 Test-only code lives outside `src/` and never ships:
 
