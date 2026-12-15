@@ -9,6 +9,7 @@ rather than by packages or services ([ADR 0001](decisions/0001-cli-first-modular
 | Module | Responsibility | May depend on |
 | --- | --- | --- |
 | `src/cli/` | Command definitions (`program.ts`), turning outcomes into exit codes (`run.ts`), and the composition root (`main.ts`) that wires process streams and argv | `src/shared/`, future feature modules |
+| `src/database/` | Starting the disposable PostgreSQL server (`startPostgresServer`) and the only code that creates, copies and drops databases (`createDatabaseManager`), guarded by generated names ([ADR 0011](decisions/0011-runtime-disposable-postgresql.md)) | `src/shared/` |
 | `src/shared/` | Cross-cutting primitives with no product knowledge: `BackfillLabError`, `ExitCode`, `createLogger` | nothing internal |
 
 Test-only code lives outside `src/` and never ships:
@@ -17,7 +18,7 @@ Test-only code lives outside `src/` and never ships:
 | --- | --- |
 | `test/unit/` | Fast, hermetic tests; directory layout mirrors `src/` |
 | `test/integration/` | Tests against a real PostgreSQL container; `setup/` holds the Vitest global setup |
-| `test/support/` | Shared helpers: `runCli` (in-process CLI), `createTestDatabase` (isolated database), `POSTGRES_IMAGE` |
+| `test/support/` | Shared helpers: `runCli` (in-process CLI), `createTestDatabase` (isolated database), `testPostgresServer`/`createTestDatabaseManager` (product database modules on the test container), `POSTGRES_IMAGE` |
 
 ## Dependency rules
 
@@ -59,7 +60,6 @@ when reality differs.
 
 | Planned module | Will own |
 | --- | --- |
-| `src/database/` | Provisioning disposable PostgreSQL databases and the guard that refuses any other target (ADR 0007) |
 | `src/scenario/` | Loading a user's scenario: schema, seed data, faults, invariants |
 | `src/runner/` | Executing the user's backfill script, batches, retries, interruptions |
 | `src/verification/` | Deterministic integrity assertions (ADR 0008) |

@@ -16,6 +16,7 @@ the code shows _what_.
 | [0008](0008-deterministic-verification-is-authoritative.md) | Deterministic verification decides pass/fail | Accepted |
 | [0009](0009-curated-agent-skills-and-plugins.md) | A small, pinned set of agent skills and plugins | Accepted |
 | [0010](0010-ci-and-agent-guardrails.md) | Least-privilege CI and deterministic agent guardrails | Accepted |
+| [0011](0011-runtime-disposable-postgresql.md) | Provision disposable PostgreSQL at runtime with Testcontainers | Accepted |
 
 ## Writing a new ADR
 

@@ -185,23 +185,23 @@ importers:
 
   .:
     dependencies:
+      '@testcontainers/postgresql':
+        specifier: ^12.2.2
+        version: 12.2.2(bare-buffer@3.7.4)
       commander:
         specifier: ^15.1.0
         version: 15.1.0
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
     devDependencies:
       '@biomejs/biome':
         specifier: 2.6.11
         version: 2.6.11
-      '@testcontainers/postgresql':
-        specifier: ^12.2.2
-        version: 12.2.2(bare-buffer@3.7.4)
       '@types/node':
         specifier: ^26.6.0
         version: 26.6.12
       '@types/pg':
-        specifier: ^8.23.1
-        version: 8.23.1
-      pg:
         specifier: ^8.23.1
         version: 8.23.1
       typescript:

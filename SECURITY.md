@@ -19,8 +19,13 @@ operations, so its first security property is **where** it runs them:
   No code path reads a connection string from the environment by default.
 - **No real data or credentials.** Tests and fixtures use synthetic data
   (`example.test` addresses). The only credentials in the repository are the
-  throwaway defaults of the ephemeral Testcontainers PostgreSQL container,
-  which listens on a random local port and is destroyed after each run.
+  throwaway defaults of the ephemeral Testcontainers PostgreSQL container
+  used by BackfillLab's own tests, which is destroyed after each run.
+- **Random per-run credentials.** Docker publishes a container's port on
+  every network interface of the host for the duration of a run. The
+  product's disposable server therefore uses a random superuser password
+  and a random, unprivileged application role per run
+  ([ADR 0011](docs/architecture/decisions/0011-runtime-disposable-postgresql.md)).
 - **No configuration secrets.** Nothing in the project needs environment
   variables, so there is no `.env.example`. `.env` files are git-ignored,
   unreadable through Claude Code's file tools, and blocked by the Bash and
@@ -38,9 +43,11 @@ See [ADR 0003](docs/architecture/decisions/0003-pnpm-and-supply-chain-policy.md)
   --audit-level high`) and on avoidable duplicate resolutions
   (`pnpm dedupe --check`). Moderate advisories are reviewed when they appear:
   - `glob` and `minimatch` (moderate, four advisories) reach us only through
-    `testcontainers > archiver`, a development dependency that never
-    receives untrusted patterns. Resolved when Testcontainers upgrades
-    `archiver`.
+    `testcontainers > archiver`. Testcontainers is a runtime dependency
+    ([ADR 0011](docs/architecture/decisions/0011-runtime-disposable-postgresql.md)),
+    but `archiver` is only used to copy files into containers, which
+    BackfillLab never does, and never receives untrusted patterns. Resolved
+    when Testcontainers upgrades `archiver`.
 - Dependabot proposes grouped updates for npm packages and GitHub Actions
   after a seven-day cooldown.
 - Third-party agent skills are vendored, pinned and reviewed on update
