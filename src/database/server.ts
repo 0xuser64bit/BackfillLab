@@ -50,6 +50,8 @@ export interface StartPostgresServerOptions {
  * Testcontainers' reaper removes the container even if this process dies
  * before `stop()` runs, so an interrupted run cannot leak a database server.
  */
+const SHARED_MEMORY_BYTES = 512 * 1024 * 1024;
+
 export async function startPostgresServer(
   options: StartPostgresServerOptions,
 ): Promise<PostgresServer> {
@@ -72,6 +74,9 @@ export async function startPostgresServer(
       .withDatabase(ADMIN_DATABASE)
       .withCommand(command)
       .withLabels({ "dev.backfilllab.managed": "true" })
+      // Docker's default /dev/shm (64 MB) is too small for parallel trials
+      // running parallel hash joins ("could not resize shared memory").
+      .withSharedMemorySize(SHARED_MEMORY_BYTES)
       .start();
   } catch (error) {
     throw describeStartFailure(options.image, error);

@@ -237,6 +237,20 @@ describe("database manager", () => {
     expect(await terminated).toMatchObject({ code: "57P01" });
   });
 
+  it("ignores processes connected to another database when given one", async () => {
+    const manager = await createTestDatabaseManager();
+    const busy = await manager.createDatabase("trial");
+    const other = await manager.createDatabase("trial");
+    const client = await manager.connect(busy, "app");
+    onTestFinished(() => client.end());
+    const pid = await backendPid(client);
+
+    await manager.waitForBackendsToExit([pid], 50, other);
+
+    expect(await backendExists(pid)).toBe(true);
+    expect((await client.query("SELECT 1 AS one")).rows).toEqual([{ one: 1 }]);
+  });
+
   it("never terminates sessions of other roles", async () => {
     const manager = await createTestDatabaseManager();
     await withAdmin(async (admin) => {

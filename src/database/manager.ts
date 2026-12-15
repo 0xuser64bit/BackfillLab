@@ -64,6 +64,11 @@ export interface DatabaseManager {
   waitForBackendsToExit(
     pids: readonly number[],
     timeoutMs?: number,
+    /**
+     * Only processes connected to this database count, so a process ID the
+     * operating system reused for another trial is never waited for.
+     */
+    database?: ManagedDatabase,
   ): Promise<void>;
   /**
    * Drops every database and the role this manager created. Safe to call
@@ -177,11 +182,15 @@ export async function createDatabaseManager(
   };
 
   /** The given pids that still belong to the application role. */
-  const liveBackends = async (pids: readonly number[]): Promise<number[]> => {
+  const liveBackends = async (
+    pids: readonly number[],
+    database: ManagedDatabase | undefined,
+  ): Promise<number[]> => {
     const { rows } = await adminPool.query<{ pid: number }>(
       `SELECT pid FROM pg_stat_activity
-        WHERE pid = ANY($1::int[]) AND usename = $2 AND pid <> pg_backend_pid()`,
-      [pids, appRole.name],
+        WHERE pid = ANY($1::int[]) AND usename = $2 AND pid <> pg_backend_pid()
+          AND ($3::text IS NULL OR datname = $3)`,
+      [pids, appRole.name, database?.name ?? null],
     );
     return rows.map((row) => row.pid);
   };
@@ -189,9 +198,10 @@ export async function createDatabaseManager(
   const pollUntilGone = async (
     pids: readonly number[],
     deadline: number,
+    database: ManagedDatabase | undefined,
   ): Promise<number[]> => {
     for (;;) {
-      const live = await liveBackends(pids);
+      const live = await liveBackends(pids, database);
       if (live.length === 0 || Date.now() >= deadline) {
         return live;
       }
@@ -226,11 +236,15 @@ export async function createDatabaseManager(
       await client.connect();
       return client;
     },
-    async waitForBackendsToExit(pids, timeoutMs = 5_000) {
+    async waitForBackendsToExit(pids, timeoutMs = 5_000, database) {
       if (pids.length === 0) {
         return;
       }
-      const lingering = await pollUntilGone(pids, Date.now() + timeoutMs);
+      const lingering = await pollUntilGone(
+        pids,
+        Date.now() + timeoutMs,
+        database,
+      );
       if (lingering.length === 0) {
         return;
       }
@@ -240,7 +254,11 @@ export async function createDatabaseManager(
       );
       // pg_terminate_backend only signals: a backend leaves pg_stat_activity
       // once its transaction has rolled back and its locks are released.
-      const survivors = await pollUntilGone(lingering, Date.now() + timeoutMs);
+      const survivors = await pollUntilGone(
+        lingering,
+        Date.now() + timeoutMs,
+        database,
+      );
       if (survivors.length > 0) {
         throw new Error(
           `PostgreSQL processes ${survivors.join(", ")} did not exit after being terminated`,
