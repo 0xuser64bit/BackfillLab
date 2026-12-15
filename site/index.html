@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BackfillLab: test what your PostgreSQL backfill does when it is interrupted</title>
+<meta name="description" content="BackfillLab runs your unmodified backfill script against disposable PostgreSQL databases, kills it, drops its connections and reruns it at exact commit boundaries, and proves every interrupted run ends where an uninterrupted one does.">
+<meta property="og:title" content="BackfillLab">
+<meta property="og:description" content="Find out what your PostgreSQL backfill does when it is interrupted, before production does.">
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='3' width='20' height='18' rx='4' fill='%238e9bff' opacity='.25'/%3E%3Cpath d='M6 15h3l2-6 2 9 2-5h3' fill='none' stroke='%238e9bff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#0f1115;--panel:#161a22;--panel-2:#1b202a;--text:#e7e9ee;--muted:#9aa1ad;--line:#2a2f3a;
+  --accent:#8e9bff;--accent-2:#b6beff;--pass:#4cc38a;--pass-bg:#13291f;--fail:#ff6b66;--fail-bg:#341716;
+  --warn:#f0b35a;--warn-bg:#2f2412;--skip:#6b7280;--code:#11141b;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+a:hover{color:var(--accent-2)}
+code,pre{font-family:var(--mono)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+
+/* Navigation */
+nav.top{position:sticky;top:0;z-index:10;background:rgba(15,17,21,.82);backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line)}
+nav.top .wrap{display:flex;align-items:center;gap:28px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--text);letter-spacing:-.01em}
+.brand svg{color:var(--accent)}
+nav.top .links{display:flex;gap:22px;margin-left:auto;font-size:14px}
+nav.top .links a{color:var(--muted)}
+nav.top .links a:hover{color:var(--text)}
+@media (max-width:720px){nav.top .links a.optional{display:none}}
+
+/* Hero */
+.hero{padding:88px 0 40px;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-200px -200px auto auto;width:720px;height:720px;background:radial-gradient(closest-side,rgba(142,155,255,.18),transparent);pointer-events:none}
+.eyebrow{display:inline-flex;gap:8px;align-items:center;font:600 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);background:rgba(142,155,255,.1);border:1px solid rgba(142,155,255,.25);padding:7px 10px;border-radius:999px}
+h1{font-size:clamp(38px,6vw,64px);line-height:1.05;letter-spacing:-.035em;margin:22px 0 18px;max-width:900px}
+h1 .strike{color:var(--fail)}
+.lede{font-size:clamp(17px,2vw,20px);color:var(--muted);max-width:760px;margin:0 0 32px}
+.lede strong{color:var(--text);font-weight:600}
+.actions{display:flex;flex-wrap:wrap;gap:12px}
+.button{display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border-radius:10px;font-weight:600;font-size:15px;border:1px solid var(--line);color:var(--text);background:var(--panel)}
+.button:hover{border-color:#3a4150;color:var(--text)}
+.button.primary{background:var(--accent);border-color:var(--accent);color:#0b0d12}
+.button.primary:hover{background:var(--accent-2);border-color:var(--accent-2);color:#0b0d12}
+
+/* Terminal */
+.terminal{margin:56px 0 0;border:1px solid var(--line);border-radius:14px;background:var(--code);box-shadow:0 30px 80px -30px rgba(0,0,0,.7);overflow:hidden}
+.terminal .bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:#141821}
+.terminal .bar i{width:11px;height:11px;border-radius:50%;background:#2d3340;display:block}
+.terminal .bar span{margin-left:10px;font:12px var(--mono);color:var(--muted)}
+.terminal pre{margin:0;padding:20px 22px;font-size:13px;line-height:1.6;overflow-x:auto;color:#c9ceda}
+.t-dim{color:#7d8594}.t-pass{color:var(--pass)}.t-fail{color:var(--fail)}.t-warn{color:var(--warn)}.t-acc{color:var(--accent)}.t-b{color:var(--text);font-weight:700}
+
+/* Sections */
+section{padding:84px 0;border-top:1px solid var(--line)}
+section.tight{padding-top:56px}
+h2{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.025em;line-height:1.15;margin:0 0 14px}
+.section-lede{color:var(--muted);font-size:18px;max-width:760px;margin:0 0 40px}
+.grid{display:grid;gap:16px}
+.grid.three{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.grid.two{grid-template-columns:1fr 1fr}
+.grid.two>*{min-width:0}
+@media (max-width:1080px){.grid.two{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card h3{margin:0 0 8px;font-size:17px;letter-spacing:-.01em}
+.card p{margin:0;color:var(--muted);font-size:15px}
+.card .tag{display:inline-block;font:600 11px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:5px 8px;border-radius:6px;margin-bottom:14px}
+.tag.fail{color:var(--fail);background:var(--fail-bg)}
+.tag.warn{color:var(--warn);background:var(--warn-bg)}
+.tag.pass{color:var(--pass);background:var(--pass-bg)}
+.tag.acc{color:var(--accent);background:rgba(142,155,255,.12)}
+
+/* Steps */
+.steps{counter-reset:step;display:grid;gap:14px}
+.step{display:grid;grid-template-columns:44px 1fr;gap:16px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+.step::before{counter-increment:step;content:counter(step);display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:rgba(142,155,255,.12);color:var(--accent);font:700 18px var(--mono)}
+.step h3{margin:2px 0 6px;font-size:17px}
+.step p{margin:0;color:var(--muted);font-size:15px}
+.step code{white-space:nowrap;font-size:13px;color:var(--text);background:var(--code);padding:1px 6px;border-radius:5px;border:1px solid var(--line)}
+
+/* Fault diagram */
+.faults{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:28px}
+.fault{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.fault h3{margin:0 0 4px;font:700 15px var(--mono)}
+.fault p{margin:10px 0 0;color:var(--muted);font-size:14px}
+.fault svg{width:100%;height:auto;display:block;margin-top:12px}
+
+/* Tables */
+.table{width:100%;border-collapse:collapse;font-size:15px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.table th,.table td{text-align:left;padding:14px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+.table th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;background:var(--panel-2)}
+.table tr:last-child td{border-bottom:0}
+.table td code{font-size:13px;white-space:nowrap}
+.table .caught{display:flex;flex-wrap:wrap;gap:6px}
+.table .caught .tag{margin:0;white-space:nowrap}
+.table .muted{color:var(--muted)}
+.scroll{overflow-x:auto;border-radius:14px}
+
+/* Code */
+.code{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:18px 20px;font-size:13.5px;line-height:1.65;overflow-x:auto;margin:0;color:#c9ceda}
+.code .c{color:#6f7787}.code .k{color:var(--accent)}.code .s{color:#9fd8b5}
+.label{font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px}
+
+/* Report preview */
+.preview{display:grid;grid-template-columns:1.1fr .9fr;gap:28px;align-items:center}
+@media (max-width:900px){.preview{grid-template-columns:1fr}}
+.shot{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel);box-shadow:0 30px 80px -40px rgba(0,0,0,.8)}
+.shot iframe{display:block;width:100%;height:520px;border:0;background:#0f1115}
+.formats{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 26px}
+.formats .format{font:600 12px var(--mono);padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+ul.checks{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+ul.checks li{padding-left:28px;position:relative;color:var(--muted)}
+ul.checks li::before{content:"✓";position:absolute;left:0;top:0;color:var(--pass);font-weight:700}
+ul.checks li strong{color:var(--text);font-weight:600}
+
+footer{border-top:1px solid var(--line);padding:40px 0 60px;color:var(--muted);font-size:14px}
+.footer-row{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between}
+</style>
+</head>
+<body id="top">
+
+<nav class="top" aria-label="Main">
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="4" fill="currentColor" opacity=".18"/><path d="M6 15h3l2-6 2 9 2-5h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      BackfillLab
+    </a>
+    <div class="links">
+      <a class="optional" href="#why">Why</a>
+      <a class="optional" href="#how">How it works</a>
+      <a class="optional" href="#report">Reports</a>
+      <a href="#start">Quick start</a>
+      <a href="https://github.com/0xuser64bit/BackfillLab">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="eyebrow">PostgreSQL · local-first · open source</span>
+    <h1>Your backfill works.<br>Until it is <span class="strike">interrupted</span>.</h1>
+    <p class="lede">BackfillLab runs your <strong>unmodified</strong> backfill script against disposable PostgreSQL databases, <strong>kills it, drops its connections and reruns it at exact commit boundaries</strong>, then checks that every interrupted run ends in the same state as an uninterrupted one. Every failure comes with the rows that differ, a likely cause and a command that reproduces it.</p>
+    <div class="actions">
+      <a class="button primary" href="report.html">Open a real report →</a>
+      <a class="button" href="#start">Quick start</a>
+      <a class="button" href="https://github.com/0xuser64bit/BackfillLab">View on GitHub</a>
+    </div>
+
+    <div class="terminal" role="img" aria-label="Terminal output of a failing BackfillLab run">
+      <div class="bar"><i></i><i></i><i></i><span>backfilllab run examples/prices-to-cents/in-place.scenario.ts --seed 7 · excerpt</span></div>
+<pre><span class="t-fail t-b">✗ FAIL</span>  <span class="t-b">prices-to-cents (in place, separate checkpoint)</span>  <span class="t-dim">· 10 trials · 1.7s</span>
+    <span class="t-pass">✓</span> clean               <span class="t-dim">clean run: 18 commits, 2009 rows written</span>
+    <span class="t-pass">✓</span> connection-loss@2   <span class="t-dim">connections dropped before commit 2, 1 restart</span>
+    <span class="t-fail">✗</span> ambiguous-commit@3  <span class="t-dim">connections dropped after commit 3, 1 restart</span>
+                          <span class="t-fail">the final state differs from the clean run in 1 table (public.products)</span>
+    <span class="t-fail">✗</span> crash@7             <span class="t-dim">process killed after commit 7, 1 restart</span>
+                          <span class="t-fail">the final state differs from the clean run in 1 table (public.products)</span>
+                          <span class="t-fail">invariant "prices are plausible (at most $1,000.00 in cents)" failed: 246 rows violate it</span>
+    <span class="t-pass">✓</span> rerun               <span class="t-dim">second run on the finished result: 2 commits</span>
+
+  <span class="t-b">crash@7</span>
+    public.products: 250 rows changed (250 changed differently)
+      <span class="t-dim">id=501  changed  price: expected 2121.00, got 212100.00 (originally 21.21)</span>
+
+  <span class="t-b">Likely causes</span>
+    <span class="t-warn">●</span> <span class="t-b">Work is applied twice after a restart</span> <span class="t-dim">(ambiguous-commit@3, crash@7, …)</span>
+      Save progress in the same transaction as each batch, or make each change
+      conditional so applying it again does nothing.
+
+  <span class="t-b">Reproduce</span>  <span class="t-acc">backfilllab run examples/prices-to-cents/in-place.scenario.ts --seed 7 --trial crash@7</span></pre>
+    </div>
+  </div>
+</header>
+
+<section id="why">
+  <div class="wrap">
+    <h2>Backfills fail where tests never look</h2>
+    <p class="section-lede">A backfill rewrites existing rows in batches while the application keeps running. It passes review, works on staging, and then a deploy restarts the pod, a connection drops, or a <code>COMMIT</code> times out after it already succeeded.</p>
+    <div class="grid three">
+      <div class="card"><span class="tag fail">crash</span><h3>Killed between a batch and its checkpoint</h3><p>The restart redoes a batch that already committed. Prices are multiplied by 100, twice.</p></div>
+      <div class="card"><span class="tag fail">ambiguous commit</span><h3>The COMMIT succeeded, the client saw an error</h3><p>The connection dropped after the server committed. The retry applies the batch again.</p></div>
+      <div class="card"><span class="tag warn">connection loss</span><h3>Progress saved, batch rolled back</h3><p>The checkpoint says “done” for rows that were never changed. They are skipped forever.</p></div>
+      <div class="card"><span class="tag warn">rerun</span><h3>Run again after it finished</h3><p>Someone reruns the job “to be sure”. A backfill that is not idempotent changes the data again.</p></div>
+      <div class="card"><span class="tag warn">concurrent writes</span><h3>The application keeps writing</h3><p>Read, convert in the app, write back: every deposit made in between is silently lost.</p></div>
+      <div class="card"><span class="tag fail">logic</span><h3>OFFSET over rows it changes</h3><p>Each fixed page shrinks the set the next <code>OFFSET</code> counts in. Half the rows are skipped with no interruption at all.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="section-lede">No SDK, no rewrite, no mocks. Your script connects with <code>DATABASE_URL</code> to a real PostgreSQL server that BackfillLab starts in Docker and removes afterwards.</p>
+    <div class="steps">
+      <div class="step"><div><h3>Build the “before” database once</h3><p>Schema and seed steps (SQL files or your migration tool) run with a fixed seed, so <code>random()</code> gives the same data every time. The result is frozen as a template; every run starts from an exact copy.</p></div></div>
+      <div class="step"><div><h3>Run it twice without faults</h3><p>The first clean run is the expected result. The second tells apart columns that legitimately differ between runs (timestamps, random values) from real differences, and excludes only those.</p></div></div>
+      <div class="step"><div><h3>Interrupt it at exact commits</h3><p>Each trial runs on its own copy, through a PostgreSQL wire-protocol proxy that counts the backfill’s write commits. A fault strikes at commit <em>n</em>; then the backfill is restarted, as your job runner would. Plus a <code>rerun</code> trial and a <code>concurrent</code> trial with application traffic.</p></div></div>
+      <div class="step"><div><h3>Verify deterministically</h3><p>Every table is compared with the clean run, row by row, and each difference is classified: missing, extra, changed differently, or not applied. Your invariants run in read-only transactions. Limits catch huge commits and blocking locks. No heuristic ever decides a verdict.</p></div></div>
+      <div class="step"><div><h3>Report, and reproduce in one line</h3><p>Terminal, JSON, self-contained HTML, JUnit XML and Markdown. The seed fixes the data and the fault plan, so <code>--seed 7 --trial crash@7</code> replays exactly that failure on any machine.</p></div></div>
+    </div>
+
+    <div class="faults">
+      <div class="fault">
+        <h3>crash@n</h3>
+        <svg viewBox="0 0 300 70" aria-hidden="true"><line x1="10" y1="35" x2="290" y2="35" stroke="#2a2f3a" stroke-width="2"/><g fill="#4cc38a"><circle cx="40" cy="35" r="6"/><circle cx="100" cy="35" r="6"/></g><circle cx="160" cy="35" r="8" fill="#ff6b66"/><text x="160" y="18" fill="#9aa1ad" font-size="11" text-anchor="middle" font-family="monospace">commit n durable</text><text x="160" y="62" fill="#ff6b66" font-size="11" text-anchor="middle" font-family="monospace">SIGKILL</text><g fill="#2a2f3a"><circle cx="220" cy="35" r="6"/><circle cx="270" cy="35" r="6"/></g></svg>
+        <p>The commit is durable, then the process is killed before it hears back.</p>
+      </div>
+      <div class="fault">
+        <h3>ambiguous-commit@n</h3>
+        <svg viewBox="0 0 300 70" aria-hidden="true"><line x1="10" y1="35" x2="290" y2="35" stroke="#2a2f3a" stroke-width="2"/><g fill="#4cc38a"><circle cx="40" cy="35" r="6"/><circle cx="100" cy="35" r="6"/></g><rect x="152" y="27" width="16" height="16" transform="rotate(45 160 35)" fill="#f0b35a"/><text x="160" y="18" fill="#9aa1ad" font-size="11" text-anchor="middle" font-family="monospace">commit n durable</text><text x="160" y="64" fill="#f0b35a" font-size="11" text-anchor="middle" font-family="monospace">reply lost</text><g fill="#2a2f3a"><circle cx="220" cy="35" r="6"/><circle cx="270" cy="35" r="6"/></g></svg>
+        <p>The commit succeeded, but every connection drops before the client knows. It sees an error.</p>
+      </div>
+      <div class="fault">
+        <h3>connection-loss@n</h3>
+        <svg viewBox="0 0 300 70" aria-hidden="true"><line x1="10" y1="35" x2="290" y2="35" stroke="#2a2f3a" stroke-width="2"/><g fill="#4cc38a"><circle cx="40" cy="35" r="6"/><circle cx="100" cy="35" r="6"/></g><path d="M160 25 L170 43 L150 43 Z" fill="#8e9bff"/><text x="160" y="18" fill="#9aa1ad" font-size="11" text-anchor="middle" font-family="monospace">before commit n</text><text x="160" y="62" fill="#8e9bff" font-size="11" text-anchor="middle" font-family="monospace">rolled back</text><g fill="#2a2f3a"><circle cx="220" cy="35" r="6"/><circle cx="270" cy="35" r="6"/></g></svg>
+        <p>Connections drop just before the commit reaches the server: the transaction rolls back.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="report">
+  <div class="wrap preview">
+    <div>
+      <h2>Reports that explain, not just fail</h2>
+      <p class="section-lede" style="margin-bottom:0">One versioned report model, rendered wherever you look: your terminal, a browser, your CI’s test view and the GitHub job summary.</p>
+      <div class="formats"><span class="format">terminal</span><span class="format">--html</span><span class="format">--json</span><span class="format">--junit</span><span class="format">--markdown</span><span class="format">GITHUB_STEP_SUMMARY</span></div>
+      <ul class="checks">
+        <li><strong>Row-level diffs</strong> beside the clean run’s value and the original value</li>
+        <li><strong>A fault timeline</strong> of every trial along the clean run’s commits</li>
+        <li><strong>Likely causes</strong>, rule-based and clearly separated from the verdict</li>
+        <li><strong>A reproduce command</strong> for every trial</li>
+        <li><strong>Exit codes</strong> CI can gate on: 0 safe, 1 unsafe, 2 usage</li>
+      </ul>
+      <p style="margin-top:26px"><a class="button primary" href="report.html">Open the full example report →</a></p>
+    </div>
+    <div class="shot"><iframe src="report.html" title="BackfillLab HTML report for the examples" loading="lazy"></iframe></div>
+  </div>
+</section>
+
+<section id="examples">
+  <div class="wrap">
+    <h2>Four real bugs, caught and fixed</h2>
+    <p class="section-lede">The repository ships each example twice: a version with a bug that only shows up under interruption, retries or concurrent traffic, and a fixed one. BackfillLab fails every broken version for the reason it demonstrates, and passes every fix.</p>
+    <div class="scroll"><table class="table">
+      <thead><tr><th>Example</th><th>Broken version</th><th>Caught by</th><th>Fixed version</th></tr></thead>
+      <tbody>
+        <tr><td><code>prices-to-cents</code></td><td>Checkpoint saved in a separate transaction</td><td><div class="caught"><span class="tag fail">crash</span><span class="tag fail">ambiguous commit</span></div></td><td class="muted">Idempotent conversion into a new column</td></tr>
+        <tr><td><code>email-normalize</code></td><td><code>OFFSET</code> pagination over rows it changes</td><td><div class="caught"><span class="tag warn">clean run</span></div></td><td class="muted">Keyset pagination</td></tr>
+        <tr><td><code>wallet-cents</code></td><td>Read, convert in the app, write back</td><td><div class="caught"><span class="tag warn">concurrent writes</span></div></td><td class="muted">Conversion inside the <code>UPDATE</code></td></tr>
+        <tr><td><code>welcome-credits</code></td><td>Insert credits, then flag users in another transaction</td><td><div class="caught"><span class="tag fail">every fault kind</span></div></td><td class="muted">One statement plus a unique index</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <h2>Quick start</h2>
+    <p class="section-lede">Needs Node.js 26+ and Docker. Eight scenarios, 73 trials, about ten seconds.</p>
+    <div class="grid two">
+      <div>
+        <p class="label">Try the examples</p>
+<pre class="code"><span class="k">git</span> clone https://github.com/0xuser64bit/BackfillLab.git
+<span class="k">cd</span> BackfillLab
+<span class="k">pnpm</span> install --frozen-lockfile
+<span class="k">pnpm</span> dev doctor
+<span class="k">pnpm</span> dev run examples --html report.html</pre>
+        <p class="label" style="margin-top:22px">Test your own backfill (npm release coming)</p>
+<pre class="code"><span class="k">pnpm</span> pack   <span class="c"># in the clone: backfilllab-0.1.0.tgz</span>
+<span class="k">cd</span> ../your-project
+<span class="k">npm</span> install -D ../BackfillLab/backfilllab-0.1.0.tgz pg
+<span class="k">npx</span> backfilllab init     <span class="c"># writes a scenario that passes</span>
+<span class="k">npx</span> backfilllab run backfills</pre>
+      </div>
+      <div>
+        <p class="label">backfills/users.scenario.ts</p>
+<pre class="code"><span class="k">import type</span> { ScenarioDefinition } <span class="k">from</span> <span class="s">"backfilllab"</span>;
+
+<span class="k">export default</span> {
+  schema: <span class="s">"schema.sql"</span>,
+  seed: <span class="s">"seed.sql"</span>,
+  <span class="c">// your script, unmodified: it reads DATABASE_URL</span>
+  backfill: { command: [<span class="s">"node"</span>, <span class="s">"backfill.mjs"</span>] },
+  invariants: [
+    {
+      name: <span class="s">"every email is lowercased"</span>,
+      violations: <span class="s">`SELECT id FROM users
+        WHERE email_lower IS DISTINCT FROM lower(email)`</span>,
+    },
+    {
+      name: <span class="s">"no user is lost"</span>,
+      preserved: <span class="s">"SELECT count(*) FROM users"</span>,
+    },
+  ],
+  <span class="c">// what the app writes during the migration</span>
+  concurrentWrites: {
+    statements: [<span class="s">`INSERT INTO users (email, email_lower)
+      VALUES ('new@example.test', 'new@example.test')`</span>],
+  },
+} <span class="k">satisfies</span> ScenarioDefinition;</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <h2>Built to be trusted</h2>
+    <div class="grid three" style="margin-top:28px">
+      <div class="card"><span class="tag pass">disposable only</span><h3>Never touches your databases</h3><p>It only connects to databases it created on a container it started. There is no option to point it at an existing server.</p></div>
+      <div class="card"><span class="tag pass">deterministic</span><h3>Verdicts from checks, not guesses</h3><p>Pass or fail comes from state comparison, invariants and limits. Hints are labelled advice and never change a verdict.</p></div>
+      <div class="card"><span class="tag pass">least privilege</span><h3>An allow-listed environment</h3><p>Backfills run as an unprivileged role and never see your cloud credentials or real <code>DATABASE_URL</code> unless you list them.</p></div>
+      <div class="card"><span class="tag acc">any language</span><h3>Your script, as it ships</h3><p>Node, Python, Go, a shell script or your migration tool: anything that reads <code>DATABASE_URL</code> works, unchanged.</p></div>
+      <div class="card"><span class="tag acc">reproducible</span><h3>One seed, same failure</h3><p>The seed fixes the data and the fault plan. A CI failure replays exactly on your laptop.</p></div>
+      <div class="card"><span class="tag acc">local-first</span><h3>No account, no service</h3><p>Runs wherever Docker runs, including GitHub Actions. Your scenarios and data never leave your machine.</p></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap footer-row">
+    <span>BackfillLab 0.1.0 · MIT licensed</span>
+    <span><a href="https://github.com/0xuser64bit/BackfillLab">GitHub</a> · <a href="https://github.com/0xuser64bit/BackfillLab/blob/main/docs/guide/scenarios.md">Scenario reference</a> · <a href="https://github.com/0xuser64bit/BackfillLab/blob/main/docs/guide/ci.md">CI guide</a> · <a href="report.html">Example report</a></span>
+  </div>
+</footer>
+</body>
+</html>
