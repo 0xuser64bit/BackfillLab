@@ -7,9 +7,10 @@ file; keep shared guidance here, not in them.
 ## Project
 
 BackfillLab is a local-first CLI for testing PostgreSQL backfill scripts
-against disposable databases. **Current state: foundation only.** The CLI
-supports `--help` and `--version`; quality tooling and real-PostgreSQL test
-infrastructure exist. No product features are implemented yet.
+against disposable databases. **Current state: 0.1.0.** `backfilllab run`
+interrupts an unmodified backfill at commit boundaries, restarts it and
+verifies the result against a calibrated clean run; `init` and `doctor`
+help users start. See the [README](README.md) for the user's view.
 
 ## Read before you change anything
 
@@ -17,6 +18,7 @@ infrastructure exist. No product features are implemented yet.
 | --- | --- |
 | Starting any task | [docs/architecture/overview.md](docs/architecture/overview.md) |
 | Deciding product behavior or scope | [docs/product/brief.md](docs/product/brief.md) |
+| Changing what users see (commands, scenario options, reports) | [README.md](README.md) and [docs/guide/](docs/guide/scenarios.md): keep them true |
 | Writing or changing tests | [docs/development/testing.md](docs/development/testing.md) |
 | Working on backfill semantics (batches, retries, checkpoints, invariants) | [.claude/skills/backfill-domain-knowledge/SKILL.md](.claude/skills/backfill-domain-knowledge/SKILL.md) |
 | Touching SQL or database code | ADRs [0004](docs/architecture/decisions/0004-real-postgresql-via-testcontainers.md), [0007](docs/architecture/decisions/0007-disposable-databases-only.md), [0008](docs/architecture/decisions/0008-deterministic-verification-is-authoritative.md) |
@@ -39,12 +41,20 @@ pnpm dev --help                  # run the CLI from source
 
 | Path | Responsibility |
 | --- | --- |
-| `src/cli/` | Commander program (`createProgram`), error-to-exit-code mapping (`runProgram`), composition root (`main.ts`) |
-| `src/shared/` | Cross-cutting primitives: `BackfillLabError`, `ExitCode`, logger |
+| `src/cli/` | Commander program (`createProgram`), one module per command in `commands/`, error-to-exit-code mapping (`runProgram`), composition root (`main.ts`) |
+| `src/database/` | The disposable PostgreSQL server and the only code that creates or drops databases |
+| `src/runner/` | Wire-protocol proxy that counts commits and injects faults; the process supervisor |
+| `src/scenario/` | What users write: the scenario definition, validation and discovery |
+| `src/verification/` | Comparing final states, calibration, invariants |
+| `src/engine/` | Trial plans and running a scenario end to end |
+| `src/reporting/` | The report model and its terminal, JSON, HTML, JUnit and Markdown renderings |
+| `src/scaffold/` | Files `backfilllab init` writes |
+| `src/shared/` | Cross-cutting primitives: `BackfillLabError`, `ExitCode`, logger, seeded random |
+| `examples/` | Four example backfills, each broken and fixed; run end to end by the integration tests |
 | `test/unit/` | Fast, Docker-free tests; mirrors `src/` |
-| `test/integration/` | Tests against a real disposable PostgreSQL container |
-| `test/support/` | Test helpers: `runCli`, `createTestDatabase`, pinned image |
-| `docs/` | Product brief, architecture, ADRs, development and agent guides |
+| `test/integration/` | Tests against a real disposable PostgreSQL container, including the CLI end to end |
+| `test/support/` | Test helpers: `runCli`, `createTestDatabase`, result builders, pinned image |
+| `docs/` | User guide, product brief, architecture, ADRs, development and agent guides |
 
 ## Engineering rules
 
@@ -100,7 +110,7 @@ pnpm dev --help                  # run the CLI from source
 
 ## Not built yet
 
-The backfill execution engine, synthetic data generation, failure injection,
-retry/checkpoint handling, idempotency and integrity verification, reports,
-CI integration and any AI-powered analysis are **future work**. Do not start
-them as a side effect of another task; see the product brief for scope.
+Synthetic data generators beyond seed SQL, faults inside a transaction
+(statement or lock timeouts), an npm release and any AI-powered analysis
+are **future work** (see "Next" in the product brief). Do not start them as
+a side effect of another task.

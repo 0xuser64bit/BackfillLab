@@ -45,8 +45,13 @@ Vitest 5 matches `-t` against the full name joined with `>`
   breaks. Before trusting a new test, make it fail once (break the code or
   the expectation) and confirm it fails for the right reason.
 - **CLI behavior:** use `runCli()` from `test/support/cli.ts`, which runs the
-  real program in-process with captured stdout/stderr. Spawn a child process
-  only to test the entry point itself.
+  real program in-process with captured stdout/stderr. Its default
+  `startServer` rejects, so a unit test can never start Docker by accident.
+  Spawn a child process only to test the entry point itself.
+- **End to end:** `test/integration/cli/` runs commands with
+  `runCliOnTestServer()` (`test/support/cli-integration.ts`) on the shared
+  test container, including every directory in `examples/`: a new example
+  needs its expected verdicts in `run.test.ts`, or that test fails.
 
 ## PostgreSQL integration tests
 
@@ -110,6 +115,7 @@ push to `main` and every pull request, in three parallel jobs:
 | --- | --- |
 | Format, lint, typecheck, unit tests, build | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test:unit`, `pnpm build`, CLI `--version`/`--help` smoke test |
 | PostgreSQL integration tests | `pnpm test:integration` (Docker is available on the runner) |
+| Packaged CLI | `pnpm pack`, installed into a new project with npm; `doctor`, `init` and `run` on the example it writes; then a run of `examples/` whose HTML report is kept as an artifact |
 | Dependency hygiene | `pnpm dedupe --check`, `pnpm audit --audit-level high` |
 
 All jobs install with `pnpm install --frozen-lockfile`. See

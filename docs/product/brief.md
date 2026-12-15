@@ -17,21 +17,24 @@ tables. Backfills fail in ways ordinary unit tests do not catch:
 Teams usually test backfills against a handful of hand-written rows, or not
 at all, and discover these problems in production.
 
-## What BackfillLab will do
+## What BackfillLab does
 
-BackfillLab is a local-first developer tool that runs a real TypeScript
-backfill script against a disposable PostgreSQL database and tells you,
-deterministically, whether it is safe. Eventually it will:
+BackfillLab is a local-first developer tool that runs a real backfill
+script against disposable PostgreSQL databases and tells you,
+deterministically, whether it is safe to interrupt and resume. It:
 
-- execute actual TypeScript backfill scripts against disposable PostgreSQL
-  databases;
-- generate synthetic datasets of realistic shape and size;
-- inject controlled failures and interruptions (crashes, timeouts, killed
-  connections) at chosen points;
-- exercise retries, idempotency and concurrent writes;
-- verify database integrity with deterministic assertions;
-- produce useful execution reports;
-- run in CI pipelines.
+- executes the actual backfill command (TypeScript, or any language) with
+  `DATABASE_URL` pointing at a disposable database;
+- builds reproducible data from the scenario's schema and seed steps, with
+  a seeded `random()`;
+- injects crashes, ambiguous commits and connection loss at exact commit
+  boundaries, then restarts the backfill;
+- exercises reruns (idempotency) and concurrent application writes;
+- verifies every trial against a calibrated clean run, user invariants and
+  limits;
+- reports in the terminal, JSON, self-contained HTML, JUnit XML and
+  Markdown, with a reproduce command for every trial;
+- runs in CI, with exit codes and a GitHub job summary.
 
 ## Target users
 
@@ -63,9 +66,19 @@ deterministically, whether it is safe. Eventually it will:
 
 ## Current status
 
-Foundation only: project tooling, CLI skeleton (`--help`, `--version`), test
-conventions and real-PostgreSQL integration-test infrastructure. None of the
-capabilities above are implemented yet.
+Version 0.1.0: the `run`, `init` and `doctor` commands and every capability
+above, with four example backfills (each broken and fixed) in `examples/`.
+
+## Next
+
+- **Publishing:** an npm release, so `npx backfilllab` works without a
+  clone.
+- **Synthetic data helpers:** generators for realistic distributions
+  (skew, NULL ratios, large text) beyond hand-written seed SQL.
+- **More fault points:** statement timeouts and lock timeouts inside a
+  batch, not only at commit boundaries.
+- **Advice:** optional AI-written explanations of a failure, clearly
+  labelled and never part of the verdict (ADR 0008).
 
 ## Decided questions
 

@@ -1,9 +1,28 @@
 {
   "name": "backfilllab",
-  "version": "0.0.0",
-  "description": "Local-first developer tool for testing PostgreSQL backfill scripts against disposable databases.",
-  "private": true,
-  "license": "UNLICENSED",
+  "version": "0.1.0",
+  "description": "Test PostgreSQL backfill scripts against disposable databases: interrupt them at commit boundaries, restart them, and verify the result.",
+  "keywords": [
+    "postgresql",
+    "postgres",
+    "backfill",
+    "data-migration",
+    "migration",
+    "testing",
+    "fault-injection",
+    "chaos-testing",
+    "idempotency",
+    "cli"
+  ],
+  "homepage": "https://github.com/0xuser64bit/BackfillLab#readme",
+  "bugs": {
+    "url": "https://github.com/0xuser64bit/BackfillLab/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/0xuser64bit/BackfillLab.git"
+  },
+  "license": "MIT",
   "type": "module",
   "exports": {
     ".": {
@@ -28,6 +47,7 @@
   "scripts": {
     "build": "tsc --project tsconfig.build.json",
     "clean": "node --eval \"import('node:fs').then((fs) => fs.rmSync('dist', { recursive: true, force: true }))\"",
+    "prepack": "pnpm run clean && pnpm run build",
     "dev": "node --conditions=backfilllab-source src/cli/main.ts",
     "format": "biome format --write .",
     "format:check": "biome format .",

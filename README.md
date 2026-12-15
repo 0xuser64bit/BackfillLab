@@ -1,47 +1,240 @@
 # BackfillLab
 
-BackfillLab is a local-first developer tool for testing PostgreSQL backfill
-scripts against disposable databases.
+**Find out what your PostgreSQL backfill does when it is interrupted, before
+production does.**
 
-> **Status:** repository foundation only. The CLI currently supports `--help`
-> and `--version`; no product features are implemented yet.
+BackfillLab runs your backfill script, unmodified, against disposable
+PostgreSQL databases. It kills it, drops its connections and reruns it at
+exact commit boundaries, then checks that every interrupted run ends in the
+same state as an uninterrupted one. Every failure comes with the rows that
+differ, a likely cause and a one-line command that reproduces it.
 
-## Requirements
+```text
+✗ FAIL  prices-to-cents (in place, separate checkpoint)  · 10 trials · 1.3s
+    ✓ clean               clean run: 18 commits, 2009 rows written
+    ✓ connection-loss@2   connections dropped before commit 2, 1 restart
+    ✗ ambiguous-commit@3  connections dropped after commit 3, 1 restart
+                          the final state differs from the clean run in 1 table (public.products)
+    ✗ crash@7             process killed after commit 7, 1 restart
+                          the final state differs from the clean run in 1 table (public.products)
+    ✓ rerun               second run on the finished result: 2 commits
 
-- Node.js 26 (Active LTS) — see [`.nvmrc`](.nvmrc)
-- pnpm 12 — pinned via the `packageManager` field in [`package.json`](package.json)
-- Docker (or another Docker-compatible runtime) — only for integration tests,
-  which start a disposable PostgreSQL container via Testcontainers
+  crash@7
+    public.products: 250 rows changed (250 changed differently)
+      id=501  changed  price: expected 2121.00, got 212100.00 (originally 21.21)
 
-## Getting started
+  Likely causes
+    ● Work is applied twice after a restart (ambiguous-commit@3, crash@7, …)
+      Rows hold values that neither the clean run nor the original data had:
+      after an interruption, the backfill redid work that had already committed.
+      Save progress in the same transaction as each batch, or make each change
+      conditional so applying it again does nothing.
+
+  Reproduce  backfilllab run examples/prices-to-cents/in-place.scenario.ts --seed 7 --trial crash@7
+```
+
+## Why
+
+A backfill rewrites existing rows in batches while the application keeps
+running. It passes review and works on staging, and then it gets
+interrupted in production: a deploy restarts the pod, the connection drops,
+or a `COMMIT` times out after it already succeeded. Bugs like these only
+show up when that happens:
+
+| What happens | What breaks |
+| --- | --- |
+| The process dies between a batch and its checkpoint | Work is applied twice on restart (prices × 100 × 100) |
+| The connection drops during `COMMIT` that succeeded | The client retries a batch that already committed |
+| The connection drops before `COMMIT` | Progress was saved, but the batch was rolled back |
+| The backfill is run again after finishing | It is not idempotent and changes data again |
+| The application writes while the backfill runs | Read-modify-write loses the application's updates |
+| `OFFSET` pagination over rows being changed | Rows are skipped even without any interruption |
+
+Unit tests rarely catch these, because they need a real database, a real
+process and an interruption at exactly the wrong moment. BackfillLab makes
+that moment reproducible.
+
+## How it works
+
+1. **Build the "before" database** from your schema and seed (SQL files or
+   your migration tool), with a fixed seed, then freeze it as a template.
+2. **Run the backfill twice without faults.** The first run is the expected
+   result; the second tells apart columns that legitimately differ between
+   runs (timestamps, random values) from real differences.
+3. **Run trials, each on its own copy of the template**, with the backfill
+   connected through a PostgreSQL wire-protocol proxy that counts commits:
+   - **fault trials** strike at a chosen commit: `crash` (SIGKILL after the
+     commit is durable), `ambiguous-commit` (connections dropped after the
+     commit, before the client hears back) or `connection-loss` (dropped just
+     before the commit). The backfill is then restarted, as your job runner
+     would;
+   - **rerun** runs the finished backfill again: nothing should change;
+   - **concurrent** runs application statements alongside the backfill.
+4. **Verify each trial deterministically:** compare every table with the
+   clean run, check your invariants, and enforce limits (rows per commit,
+   blocking locks). An AI or heuristic never decides a verdict; rule-based
+   hints only suggest a likely cause.
+5. **Report** in the terminal, plus JSON, self-contained HTML, JUnit XML and
+   a Markdown summary. Every trial prints a reproduce command; the seed
+   fixes the data and the plan, so a failure replays exactly.
+
+Fault positions are chosen from the seed, starting with the commits where
+bugs cluster: the first, the last and the middle one. `--exhaustive` tries
+every kind at every commit.
+
+## Quick start
+
+Requirements: **Node.js 26** or later and **Docker** (BackfillLab starts a
+throwaway `postgres` container and removes it afterwards).
+
+BackfillLab is not published to npm yet. Run it from a clone:
+
+```bash
+git clone https://github.com/0xuser64bit/BackfillLab.git
+cd BackfillLab
+pnpm install --frozen-lockfile
+pnpm dev doctor          # checks Node.js and that Docker can start PostgreSQL
+pnpm dev run examples    # 8 scenarios, 73 trials, about 10 seconds
+```
+
+To use it on your own project, build and pack it, then install the tarball
+as a dev dependency:
+
+```bash
+pnpm build && pnpm pack                      # writes backfilllab-0.1.0.tgz
+cd ../your-project
+npm install --save-dev ../BackfillLab/backfilllab-0.1.0.tgz
+npx backfilllab init                         # writes backfills/example.scenario.ts
+npx backfilllab run backfills
+```
+
+## Write a scenario
+
+A scenario is a TypeScript (or JavaScript) module named `*.scenario.ts`. It
+says how to build the database, which command to run and what must be true
+afterwards:
+
+```ts
+import type { ScenarioDefinition } from "backfilllab";
+
+export default {
+  description: "Fill users.email_lower in batches, safely resumable.",
+  schema: "schema.sql",            // or your migration tool: { command: "npx prisma migrate deploy" }
+  seed: "seed.sql",                // runs after setseed(), so random() is reproducible
+  backfill: { command: ["node", "backfill.mjs"], env: { BATCH_SIZE: "500" } },
+  invariants: [
+    {
+      name: "every email has its lowercase form",
+      violations: "SELECT id FROM users WHERE email_lower IS DISTINCT FROM lower(email)",
+    },
+    { name: "no user is added or removed", preserved: "SELECT count(*) FROM users" },
+  ],
+  concurrentWrites: {
+    statements: ["UPDATE users SET email = 'New' || id || '@Example.TEST', email_lower = 'new' || id || '@example.test' WHERE id = 1 + floor(random() * 5000)::int"],
+  },
+} satisfies ScenarioDefinition;
+```
+
+Your backfill needs no changes: it connects with `DATABASE_URL` (or the
+libpq `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` variables),
+which point at a disposable database. It can be written in any language.
+
+Every option is documented in the [scenario reference](docs/guide/scenarios.md).
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `backfilllab run [scenarios...]` | Runs scenario files or directories (default: every `*.scenario.ts` below the current directory) |
+| `backfilllab init [directory]` | Writes an example scenario that passes, to copy and adapt (default: `backfills/`) |
+| `backfilllab doctor` | Checks Node.js, Docker and the PostgreSQL image |
+
+Useful `run` options:
+
+| Option | Effect |
+| --- | --- |
+| `--seed <n>` | Fixes the data and the fault plan (a random seed is printed otherwise) |
+| `--trial <id...>` | Runs only these trials, for example `crash@7 rerun` (the clean run always runs) |
+| `--trials <n>` / `--exhaustive` | Fault trials per scenario / every kind at every commit |
+| `--parallel <n>` | Trials running at the same time (default: up to 4) |
+| `--image <image>` | PostgreSQL image for every scenario, for example `postgres:16-alpine` |
+| `--json <file>` | Versioned JSON report (`-` for stdout) |
+| `--html <file>` | Self-contained HTML report with a fault timeline and row diffs |
+| `--junit <file>` / `--markdown <file>` | JUnit XML for CI test views / Markdown summary |
+| `--verbose` | Shows every trial and streams the backfill's output |
+
+Exit codes: `0` every scenario passed, `1` a scenario failed or could not
+run, `2` invalid usage. In GitHub Actions the Markdown summary is added to
+the job summary automatically. See [Running in CI](docs/guide/ci.md).
+
+## Examples
+
+[`examples/`](examples/README.md) holds four realistic backfills, each as a
+broken version and a fixed one. BackfillLab fails every broken one for the
+reason it demonstrates and passes every fixed one:
+
+| Example | Broken version | Caught by | Fixed version |
+| --- | --- | --- | --- |
+| [prices-to-cents](examples/prices-to-cents) | Checkpoint saved in a separate transaction | crash, ambiguous commit | Idempotent conversion into a new column |
+| [email-normalize](examples/email-normalize) | `OFFSET` pagination over rows it changes | the clean run | Keyset pagination |
+| [wallet-cents](examples/wallet-cents) | Read, convert in the app, write back | concurrent writes | Conversion inside the `UPDATE` |
+| [welcome-credits](examples/welcome-credits) | Insert credits, then flag users in another transaction | crash, ambiguous commit, connection loss | One statement plus a unique index |
+
+## Safety
+
+- BackfillLab only ever connects to databases it created itself, on a
+  PostgreSQL container it started. There is no option to point it at an
+  existing database ([ADR 0007](docs/architecture/decisions/0007-disposable-databases-only.md)).
+- The backfill runs as an unprivileged role that owns only its disposable
+  database, with an allow-listed environment: your shell's variables (for
+  example cloud credentials) are not passed on unless a scenario lists them
+  in `inheritEnv`.
+- Seed data is yours to write and should be synthetic. Never copy
+  production data into a scenario.
+
+## Limitations
+
+BackfillLab is precise about what it can see, and its reports say so:
+
+- Faults strike at write commits it observes on the wire: a backfill whose
+  writes happen inside a function called with `SELECT` cannot be
+  interrupted between them, and the run fails with `SCENARIO_WRITES_NOT_SEEN`.
+- Only PostgreSQL is supported, in Docker. Each trial copies the template
+  database, so scenarios should use small synthetic datasets (thousands of
+  rows, not millions).
+- Columns that differ between two clean runs (timestamps, random values)
+  are excluded from comparison automatically and listed in the report.
+  Identity and sequence values can still differ after an interruption,
+  because a rolled-back insert consumes them: list such columns in
+  `compare.ignoreColumns`, and the table is compared as a multiset of its
+  other columns.
+
+More in [how BackfillLab works](docs/guide/how-it-works.md).
+
+## Development
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm build
-node dist/cli/main.js --help
+pnpm verify              # format, lint, typecheck, unit tests, build
+pnpm test:integration    # real PostgreSQL via Testcontainers (Docker)
+pnpm dev --help          # run the CLI from source
 ```
-
-## Development commands
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm verify` | Run every local check below except integration tests (run before committing) |
-| `pnpm dev --help` | Run the CLI from source (Node.js native TypeScript type stripping) |
-| `pnpm build` | Compile `src/` to `dist/` with the TypeScript compiler |
-| `pnpm typecheck` | Type-check sources, tests and config without emitting |
-| `pnpm format:check` / `pnpm format` | Check / apply Biome formatting |
-| `pnpm lint` | Biome lint rules and import ordering (warnings fail) |
-| `pnpm fix` | Apply formatting, safe lint fixes and import ordering |
-| `pnpm test` | Run all Vitest projects |
-| `pnpm test:unit` | Run unit tests only (no Docker needed) |
-| `pnpm test:integration` | Run PostgreSQL integration tests in a disposable container (Docker needed) |
-| `pnpm test:watch` | Re-run unit tests on change |
-| `pnpm clean` | Remove `dist/` |
+| `pnpm verify` | Every local check except integration tests (run before committing) |
+| `pnpm dev <args>` | Run the CLI from source (Node.js type stripping, no build) |
+| `pnpm build` | Compile `src/` to `dist/` |
+| `pnpm test:unit` / `pnpm test:integration` | Unit tests (no Docker) / tests on a real PostgreSQL container |
+| `pnpm fix` | Apply formatting, safe lint fixes and import order |
 
-## Documentation
+Read [AGENTS.md](AGENTS.md) before changing code. Design documents:
+[product brief](docs/product/brief.md),
+[architecture overview](docs/architecture/overview.md),
+[decision records](docs/architecture/decisions/README.md),
+[testing strategy](docs/development/testing.md) and
+[security policy](SECURITY.md).
 
-- [AGENTS.md](AGENTS.md): engineering rules for humans and AI agents (start here)
-- [Product brief](docs/product/brief.md) and [architecture overview](docs/architecture/overview.md)
-- [Architecture decision records](docs/architecture/decisions/README.md)
-- [Development setup](docs/development/setup.md) and [testing strategy](docs/development/testing.md)
-- [Agent workflow](docs/ai/agent-workflow.md), plus [CLAUDE.md](CLAUDE.md) for Claude Code
+## License
+
+[MIT](LICENSE)

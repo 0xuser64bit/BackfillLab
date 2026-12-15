@@ -26,6 +26,21 @@ operations, so its first security property is **where** it runs them:
   product's disposable server therefore uses a random superuser password
   and a random, unprivileged application role per run
   ([ADR 0011](docs/architecture/decisions/0011-runtime-disposable-postgresql.md)).
+- **Scenario files are code.** `backfilllab run` imports each scenario
+  module and runs its setup commands and backfill with your user's
+  permissions, like a test runner does: run only scenarios you trust.
+- **Allow-listed environment for backfills.** A backfill receives only
+  connection settings for its disposable database and a short list of
+  harmless variables (`PATH`, `HOME`, locale, temporary directories).
+  Cloud credentials, tokens or a real `DATABASE_URL` in your shell are
+  withheld unless a scenario names them in `inheritEnv`, and connection
+  variables (`DATABASE_URL`, `PG*`) can never be inherited.
+- **Superuser only for verification.** The backfill and setup steps run as
+  an unprivileged role that owns only its database. BackfillLab's own
+  verification (comparisons and invariants) connects as the disposable
+  server's superuser with row-level security off, so a policy cannot hide
+  rows from a check. Invariant queries, which scenarios supply, run in
+  read-only transactions.
 - **No configuration secrets.** Nothing in the project needs environment
   variables, so there is no `.env.example`. `.env` files are git-ignored,
   unreadable through Claude Code's file tools, and blocked by the Bash and
