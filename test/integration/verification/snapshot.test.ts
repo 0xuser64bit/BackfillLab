@@ -871,6 +871,45 @@ describe("compareWithBaseline", () => {
     ]);
   });
 
+  it("compares a table whose key column is ignored as a multiset of its other columns", async () => {
+    const manager = await createTestDatabaseManager();
+    const create = "CREATE TABLE copies (id integer PRIMARY KEY, sku text);";
+    const expected = await database(
+      manager,
+      `${create} INSERT INTO copies VALUES (1, 'a'), (2, 'b');`,
+    );
+    // A retried INSERT drew new ids from the sequence: same rows otherwise.
+    const renumbered = await database(
+      manager,
+      `${create} INSERT INTO copies VALUES (3, 'a'), (4, 'b');`,
+    );
+    const duplicated = await database(
+      manager,
+      `${create} INSERT INTO copies VALUES (3, 'a'), (4, 'b'), (5, 'b');`,
+    );
+    const calibration = await database(
+      manager,
+      `${create} INSERT INTO copies VALUES (1, 'a'), (2, 'b');`,
+    );
+    const settings = {
+      ignoreTables: [],
+      ignoreColumns: { "public.copies": ["id"] },
+    };
+    const plan = await planComparison(expected, undefined, settings);
+    const calibrated = await planComparison(expected, calibration, settings);
+
+    expect(table(plan, "public.copies")).toMatchObject({
+      primaryKey: [],
+      comparedColumns: ["sku"],
+    });
+    expect(calibrated.tables).toEqual(plan.tables);
+    expect((await compare(expected, renumbered, expected, plan)).matches).toBe(
+      true,
+    );
+    const extra = await compare(expected, duplicated, expected, plan);
+    expect(extra.tables[0]?.difference).toMatchObject({ extra: 1, missing: 0 });
+  });
+
   it("matches a trial identical to the clean run", async () => {
     const manager = await createTestDatabaseManager();
     const expected = await database(manager, PRODUCTS);

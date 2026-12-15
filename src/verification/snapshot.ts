@@ -79,6 +79,11 @@ export const VERIFICATION_SESSION_SQL = [
   "SET bytea_output = 'hex'",
   "SET row_security = off",
   "SET lock_timeout = '60s'",
+  // Database or role settings the backfill may have changed must not end
+  // or time out verification sessions.
+  "SET statement_timeout = 0",
+  "SET idle_session_timeout = 0",
+  "SET idle_in_transaction_session_timeout = 0",
 ].join("; ");
 
 /** Pins the settings in {@link VERIFICATION_SESSION_SQL} on a connection. */
@@ -193,20 +198,30 @@ export async function planComparison(
     const candidates = shape.columns.filter(
       (name) => !ignoredColumns.has(name),
     );
+    // Ignoring a key column (for example an id a retried INSERT draws anew
+    // from a sequence) means rows cannot be matched by key: the table is
+    // then compared as a multiset of its remaining columns.
+    const keyless = shape.primaryKey.some((column) =>
+      ignoredColumns.has(column),
+    );
+    const compared = keyless ? { ...shape, primaryKey: [] } : shape;
     if (calibration === undefined || calibrationTables === undefined) {
       tables.push({
-        ...shape,
+        ...compared,
         comparedColumns: candidates,
         nullnessColumns: [],
       });
       continue;
     }
 
+    const other = calibrationTables.find(
+      (candidate) => candidate.name === shape.name,
+    );
     const calibrated = await calibrateTable(
       baseline,
       calibration,
-      shape,
-      calibrationTables.find((candidate) => candidate.name === shape.name),
+      compared,
+      other === undefined || !keyless ? other : { ...other, primaryKey: [] },
       candidates,
     );
     if (typeof calibrated === "string") {
