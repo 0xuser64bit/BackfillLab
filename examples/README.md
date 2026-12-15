@@ -1,0 +1,32 @@
+# Examples
+
+Four realistic backfills, each written twice: once with a bug that only
+shows up under interruption, retries or concurrent traffic, and once fixed.
+Run them all (about 10 seconds once the PostgreSQL image is pulled):
+
+```bash
+pnpm dev run examples --seed 7 --html report.html
+```
+
+Four scenarios fail and four pass. That is the point: each broken version
+fails for the reason it demonstrates, and the report says which rows went
+wrong and why.
+
+| Directory | Broken version | What BackfillLab shows | Fixed version |
+| --- | --- | --- | --- |
+| [`prices-to-cents`](prices-to-cents) | `in-place`: multiplies `price` by 100 per batch and saves its checkpoint in a separate transaction. | After a crash or an ambiguous commit between a batch and its checkpoint, the batch runs again: prices end up × 10,000. | `new-column`: writes `price_cents` only `WHERE price_cents IS NULL`, so redoing a batch changes nothing. |
+| [`email-normalize`](email-normalize) | `offset-pages`: pages with `OFFSET` through rows `WHERE email_normalized IS NULL`, which it is changing. | Even the clean run skips rows: every page it fixes shrinks the set the next `OFFSET` counts in. Nothing else runs until that is fixed. | `keyset`: pages by `id > last_id`, which does not move as rows change. |
+| [`wallet-cents`](wallet-cents) | `read-modify-write`: reads balances, converts them in the application and writes them back. | Survives every interruption, but with application writes running at the same time it writes cents computed from a balance read before a deposit: the deposit never reaches `balance_cents`. | `in-database`: computes `balance_cents` inside the `UPDATE`, under the row lock. |
+| [`welcome-credits`](welcome-credits) | `flag-after-insert`: inserts a welcome credit per user, then marks the users as credited in a second transaction. | An interruption between the two transactions gives users a second credit on restart. | `one-transaction`: inserts and flags in one statement, with a unique index as a second line of defense. |
+
+Each directory has a shared `schema.sql` and `seed.sql` (synthetic data
+only), two `*.scenario.ts` files and the two backfills, plain Node.js
+scripts that use [`pg`](https://node-postgres.com) and connect with
+`DATABASE_URL`. Nothing in them knows about BackfillLab.
+
+To see one failure in detail, run the reproduce command a report prints,
+for example:
+
+```bash
+pnpm dev run examples/prices-to-cents/in-place.scenario.ts --seed 7 --trial crash@7 --verbose
+```

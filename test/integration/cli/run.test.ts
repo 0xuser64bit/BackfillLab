@@ -1,0 +1,361 @@
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { execPath } from "node:process";
+import { describe, expect, it } from "vitest";
+import type {
+  RunReport,
+  ScenarioReport,
+  TrialReport,
+} from "../../../src/reporting/report.ts";
+import { FAULT_KINDS } from "../../../src/scenario/definition.ts";
+import { ExitCode } from "../../../src/shared/errors.ts";
+import type { CliRunResult } from "../../support/cli.ts";
+import {
+  runCliOnTestServer as cli,
+  REPOSITORY,
+} from "../../support/cli-integration.ts";
+import { temporaryDirectory } from "../../support/temporary-directory.ts";
+
+const EXAMPLES = path.join(REPOSITORY, "examples");
+
+/** The JSON report on stdout, failing with stderr if there is none. */
+function reportOf(result: CliRunResult): RunReport {
+  expect(result.stderr).not.toContain("Unexpected internal error");
+  try {
+    return JSON.parse(result.stdout) as RunReport;
+  } catch {
+    throw new Error(`stdout is not a JSON report. stderr:\n${result.stderr}`);
+  }
+}
+
+function scenarioNamed(report: RunReport, name: string): ScenarioReport {
+  const found = report.scenarios.find((scenario) => scenario.name === name);
+  if (found === undefined) {
+    throw new Error(`no scenario named ${name}`);
+  }
+  return found;
+}
+
+const failed = (scenario: ScenarioReport): TrialReport[] =>
+  scenario.trials.filter((trial) => trial.status === "failed");
+
+/** Words of a reproduce command, honoring the single quotes `quote()` adds. */
+function words(command: string): string[] {
+  return [...command.matchAll(/'((?:[^']|'\\'')*)'|(\S+)/g)].map(
+    ([, quoted, bare]) => quoted?.replaceAll("'\\''", "'") ?? bare ?? "",
+  );
+}
+
+/** A broken fault-trial failure: the backfill finished, the result is wrong. */
+function expectWrongResultAfterFault(trial: TrialReport): void {
+  expect(trial.id).toMatch(/^(crash|ambiguous-commit|connection-loss)@\d+$/);
+  expect(trial.execution.outcome).toBe("completed");
+  expect(trial.failures.map((failure) => failure.check)).not.toContain(
+    "execution",
+  );
+  expect(trial.failures.length).toBeGreaterThan(0);
+}
+
+/**
+ * Each example directory, with what its run must show. prices-to-cents
+ * tries every fault at every commit, so its verdict cannot depend on which
+ * commits the seed picks; the others use seed 7's plan, whose anchor
+ * commits always include the ones these bugs need.
+ */
+const EXAMPLE_CHECKS: Record<
+  string,
+  {
+    readonly options: readonly string[];
+    readonly check: (report: RunReport) => void;
+  }
+> = {
+  "email-normalize": {
+    options: [],
+    check(report) {
+      const offset = scenarioNamed(
+        report,
+        "email-normalize (OFFSET pagination)",
+      );
+      expect(offset.passed).toBe(false);
+      // Wrong even without interruptions: only the clean run ran, and it
+      // finished but skipped rows.
+      expect(offset.trials.map((trial) => trial.id)).toEqual(["clean"]);
+      expect(offset.trials[0]?.execution.outcome).toBe("completed");
+      expect(offset.trials[0]?.failures).toEqual([
+        {
+          check: "invariant",
+          message: expect.stringContaining(
+            'invariant "every email is normalized" failed',
+          ),
+        },
+      ]);
+      expect(
+        scenarioNamed(report, "email-normalize (keyset pagination)").passed,
+      ).toBe(true);
+    },
+  },
+  "prices-to-cents": {
+    options: ["--exhaustive"],
+    check(report) {
+      const inPlace = scenarioNamed(
+        report,
+        "prices-to-cents (in place, separate checkpoint)",
+      );
+      expect(inPlace.passed).toBe(false);
+      expect(failed(inPlace).length).toBeGreaterThan(0);
+      for (const trial of failed(inPlace)) {
+        expectWrongResultAfterFault(trial);
+      }
+      expect(inPlace.hints.map((hint) => hint.title)).toContain(
+        "Work is applied twice after a restart",
+      );
+
+      const newColumn = scenarioNamed(
+        report,
+        "prices-to-cents (new column, idempotent)",
+      );
+      expect(newColumn.passed).toBe(true);
+      // --exhaustive: every kind of fault at every commit of the clean run.
+      const commits =
+        newColumn.trials.find((trial) => trial.kind === "clean")?.execution
+          .commits ?? 0;
+      expect(commits).toBeGreaterThan(1);
+      expect(
+        new Set(
+          newColumn.trials
+            .filter((trial) => trial.kind === "fault")
+            .map((trial) => trial.id),
+        ),
+      ).toEqual(
+        new Set(
+          FAULT_KINDS.flatMap((kind) =>
+            Array.from(
+              { length: commits },
+              (_, index) => `${kind}@${index + 1}`,
+            ),
+          ),
+        ),
+      );
+    },
+  },
+  "wallet-cents": {
+    options: [],
+    check(report) {
+      const readModifyWrite = scenarioNamed(
+        report,
+        "wallet-cents (read, convert, write back)",
+      );
+      // Survives every interruption; loses updates only under concurrent writes.
+      expect(failed(readModifyWrite).map((trial) => trial.id)).toEqual([
+        "concurrent",
+      ]);
+      const [concurrent] = failed(readModifyWrite);
+      expect(concurrent?.execution.outcome).toBe("completed");
+      expect(concurrent?.observations.workload?.statements).toBeGreaterThan(0);
+      expect(concurrent?.failures).toEqual([
+        {
+          check: "invariant",
+          message: expect.stringContaining(
+            'invariant "cents always match the balance" failed',
+          ),
+        },
+      ]);
+      expect(
+        scenarioNamed(report, "wallet-cents (converted in the UPDATE)").passed,
+      ).toBe(true);
+    },
+  },
+  "welcome-credits": {
+    options: [],
+    check(report) {
+      const flagAfterInsert = scenarioNamed(
+        report,
+        "welcome-credits (flag after insert)",
+      );
+      expect(flagAfterInsert.passed).toBe(false);
+      for (const trial of failed(flagAfterInsert)) {
+        expectWrongResultAfterFault(trial);
+        expect(trial.failures.map((failure) => failure.message)).toEqual(
+          expect.arrayContaining([
+            expect.stringContaining(
+              'invariant "every user has exactly one welcome credit" failed',
+            ),
+          ]),
+        );
+      }
+      // Each kind of fault can strike between the two transactions.
+      expect(
+        new Set(failed(flagAfterInsert).map((trial) => trial.fault?.kind)),
+      ).toEqual(new Set(FAULT_KINDS));
+      expect(
+        scenarioNamed(report, "welcome-credits (one transaction)").passed,
+      ).toBe(true);
+    },
+  },
+};
+
+// Each test runs two scenarios with dozens of trials: allow for a busy
+// machine running the other integration files at the same time.
+describe("backfilllab run on the examples (end to end)", {
+  timeout: 120_000,
+}, () => {
+  it("covers every example directory", async () => {
+    const directories = (await readdir(EXAMPLES, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+
+    expect(directories.sort()).toEqual(Object.keys(EXAMPLE_CHECKS).sort());
+  });
+
+  it.each(Object.entries(EXAMPLE_CHECKS))(
+    "%s: the broken version fails for its documented reason, the fixed one passes",
+    async (directory, { options, check }) => {
+      const result = await cli([
+        "run",
+        `examples/${directory}`,
+        "--seed",
+        "7",
+        "--parallel",
+        "2",
+        "--json",
+        "-",
+        ...options,
+      ]);
+      const report = reportOf(result);
+
+      expect(result.exitCode).toBe(ExitCode.Failure);
+      expect(report.summary).toMatchObject({
+        scenarios: 2,
+        passed: 1,
+        failed: 1,
+        errored: 0,
+      });
+      check(report);
+      // With the JSON on stdout, the terminal report moves to stderr.
+      expect(result.stderr).toContain("FAILED  1 of 2 scenarios failed");
+    },
+  );
+});
+
+describe("backfilllab run reports (end to end)", () => {
+  it("writes every format relative to its directory, appends the job summary, and replays a failure", async () => {
+    const cwd = await temporaryDirectory();
+    const summary = path.join(cwd, "summary.md");
+    await writeFile(summary, "# Earlier step\n");
+
+    const result = await cli(
+      [
+        "run",
+        path.join(EXAMPLES, "prices-to-cents/in-place.scenario.ts"),
+        "--seed",
+        "7",
+        "--json",
+        "out/report.json",
+        "--html",
+        "out/report.html",
+        "--junit",
+        "out/report.xml",
+        "--markdown",
+        "out/report.md",
+      ],
+      {
+        cwd,
+        environment: {
+          variables: { PATH: path.dirname(execPath) },
+          stepSummary: summary,
+        },
+      },
+    );
+
+    expect(result.exitCode).toBe(ExitCode.Failure);
+    expect(result.stdout).toContain(
+      "✗ FAIL  prices-to-cents (in place, separate checkpoint)",
+    );
+    expect(result.stderr).not.toContain("error:");
+    for (const name of [
+      "report.json",
+      "report.html",
+      "report.xml",
+      "report.md",
+    ]) {
+      expect(result.stderr).toContain(`Wrote out/${name}\n`);
+    }
+    const out = (name: string) => readFile(path.join(cwd, "out", name), "utf8");
+    const report = JSON.parse(await out("report.json")) as RunReport;
+    expect(report.summary).toMatchObject({ scenarios: 1, failed: 1 });
+    expect(await out("report.html")).toContain("Unsafe under interruption");
+    expect(await out("report.xml")).toContain('<testsuites name="BackfillLab"');
+    const markdown = await out("report.md");
+    expect(markdown).toContain("## ❌ BackfillLab: unsafe under interruption");
+    expect(await readFile(summary, "utf8")).toBe(`# Earlier step\n${markdown}`);
+
+    // The reproduce command of a failure replays exactly that trial.
+    const first = report.scenarios[0]?.trials.find(
+      (trial) => trial.status === "failed",
+    );
+    if (first === undefined) {
+      throw new Error("expected a failing trial");
+    }
+    const [command, ...argv] = words(first.reproduce);
+    expect(command).toBe("backfilllab");
+    const replay = await cli([...argv, "--json", "-"], { cwd });
+    const replayed = reportOf(replay).scenarios[0];
+
+    expect(replay.exitCode).toBe(ExitCode.Failure);
+    expect(replayed?.trials.map((trial) => [trial.id, trial.status])).toEqual([
+      ["clean", "passed"],
+      [first.id, "failed"],
+    ]);
+    expect(replayed?.trials[1]?.failures).toEqual(first.failures);
+  });
+
+  it("passes with only the clean run, and prints the seed it chose", async () => {
+    const result = await cli([
+      "run",
+      "examples/prices-to-cents/new-column.scenario.ts",
+      "--trials",
+      "0",
+      "--json",
+      "-",
+    ]);
+    const report = reportOf(result);
+
+    expect(result.exitCode).toBe(ExitCode.Success);
+    expect(report.scenarios[0]?.trials.map((trial) => trial.id)).toEqual([
+      "clean",
+      "rerun",
+    ]);
+    expect(report.seed).toEqual(expect.any(Number));
+    expect(report.scenarios[0]?.reproduce).toContain(`--seed ${report.seed}`);
+    expect(result.stderr).toContain(`seed ${report.seed}`);
+  });
+
+  it("writes the reports it can and names the ones it cannot", async () => {
+    const cwd = await temporaryDirectory();
+    await mkdir(path.join(cwd, "taken"));
+
+    const result = await cli(
+      [
+        "run",
+        path.join(EXAMPLES, "prices-to-cents/new-column.scenario.ts"),
+        "--trial",
+        "clean",
+        "--json",
+        "taken",
+        "--markdown",
+        "summary.md",
+      ],
+      { cwd },
+    );
+
+    expect(result.exitCode).toBe(ExitCode.Failure);
+    expect(result.stdout).toContain(
+      "✓ PASS  prices-to-cents (new column, idempotent)",
+    );
+    expect(result.stderr).toMatch(
+      /error: Could not write the JSON report to taken \(EISDIR[^)]*\)\. \[RUN_REPORT_FAILED\]\n$/,
+    );
+    expect(existsSync(path.join(cwd, "summary.md"))).toBe(true);
+  });
+});

@@ -46,7 +46,7 @@
       "linter": { "rules": { "style": { "noProcessEnv": "off" } } }
     },
     {
-      "includes": ["test/fixtures/**"],
+      "includes": ["test/fixtures/**", "examples/**"],
       "linter": {
         "rules": {
           "style": { "noProcessEnv": "off" },
