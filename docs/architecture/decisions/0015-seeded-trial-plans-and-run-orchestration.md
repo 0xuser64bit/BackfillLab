@@ -27,7 +27,9 @@ Constraints:
 
 **Seeded, anchored trial plans.** One 32-bit seed drives everything random
 in a run: PostgreSQL's `setseed()` for seed data, the choice of fault
-commits and the concurrent workload. Random choices use a small
+commits and the concurrent workload (which statement each worker runs, and
+a `setseed()` per workload session, so its `random()` picks the same rows;
+only the interleaving with the backfill varies). Random choices use a small
 deterministic generator (sfc32, seeded through a string hash of the seed
 and a named stream), never `Math.random`, so the same seed gives the same
 plan on every platform and Node.js version. The plan always covers anchor

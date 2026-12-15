@@ -32,6 +32,9 @@ const WORKLOAD_SESSION_SQL =
  * Simulates application traffic: each worker runs weighted-random statements
  * on its own connection, straight to the database (not through the fault
  * proxy, so its commits are not counted as the backfill's).
+ *
+ * Each session's `random()` is seeded from `random`, so the same seed picks
+ * the same rows; only the timing between workers and the backfill varies.
  */
 export async function startWorkload(options: {
   readonly settings: WorkloadSettings;
@@ -74,12 +77,19 @@ export async function startWorkload(options: {
   // Errors on an idle connection reappear on its next query, where they
   // are recorded: the listener only keeps them from crashing the process.
   const ignore = (): void => undefined;
+  // Drawn before connecting, so the order connections open in cannot
+  // change which worker gets which seed. setseed() takes -1 to 1.
+  const sessionSeeds = Array.from(
+    { length: settings.workers },
+    () => random.next() * 2 - 1,
+  );
   const connections = await Promise.allSettled(
-    Array.from({ length: settings.workers }, async () => {
+    sessionSeeds.map(async (sessionSeed) => {
       const client = await options.connect();
       client.on("error", ignore);
       try {
         await client.query(WORKLOAD_SESSION_SQL);
+        await client.query("SELECT setseed($1)", [sessionSeed]);
       } catch (error) {
         await client.end().catch(ignore);
         throw error;
