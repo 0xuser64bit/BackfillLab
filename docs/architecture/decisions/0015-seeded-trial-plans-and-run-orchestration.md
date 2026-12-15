@@ -68,8 +68,9 @@ and database), so no transaction of the dead attempt is still open.
   `SCENARIO_WRITES_NOT_SEEN`, since none of its commits could be
   interrupted.
 - A concurrent trial whose workload never completed a statement fails.
-- If a clean run fails, or two clean runs end differently, no other trial
-  runs: their results would be meaningless.
+- If a clean run exits with an error or fails a check (an invariant or a
+  limit), or two clean runs end differently, no other trial runs: their
+  results would only repeat that failure. A note in the report says so.
 
 ## Consequences
 

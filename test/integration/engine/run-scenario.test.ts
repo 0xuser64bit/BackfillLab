@@ -388,6 +388,35 @@ describe("runScenario", () => {
     ]);
   });
 
+  it("runs nothing else when the clean run already breaks an invariant", async () => {
+    const result = await run(
+      scenario({
+        invariants: [
+          {
+            name: "prices are still in dollars",
+            kind: "violations",
+            sql: "SELECT id FROM products WHERE price <> id * 1.25",
+            skipUnderConcurrentWrites: false,
+          },
+        ],
+      }),
+    );
+
+    expect(result.passed).toBe(false);
+    expect(result.trials.map((trial) => trial.id)).toEqual(["clean"]);
+    expect(result.trials[0]?.failures).toEqual([
+      {
+        check: "invariant",
+        message:
+          'invariant "prices are still in dollars" failed: 30 rows violate it',
+      },
+    ]);
+    expect(result.notes).toEqual([
+      "No other trials ran because the clean run already fails its checks: fix that first, then interruptions can be judged.",
+    ]);
+    expect(await leftovers()).toEqual(NOTHING_LEFT);
+  });
+
   it("stops when a second clean run ends differently from the first", async () => {
     const result = await run(
       scenario({ backfill: backfill({ FAIL_ON_TRIAL: "calibration" }) }),

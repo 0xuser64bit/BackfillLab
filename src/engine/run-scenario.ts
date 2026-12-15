@@ -321,6 +321,13 @@ async function runPhases(
     );
     return result({ passed: false, comparison: plan, trials: [clean], notes });
   }
+  if (!clean.passed) {
+    // Every other trial would only repeat the clean run's failures.
+    notes.push(
+      "No other trials ran because the clean run already fails its checks: fix that first, then interruptions can be judged.",
+    );
+    return result({ passed: false, comparison: plan, trials: [clean], notes });
+  }
 
   // 3–4. Every trial on its own copy, verified as soon as it finishes.
   emit("trials", plannedTrials.length);
