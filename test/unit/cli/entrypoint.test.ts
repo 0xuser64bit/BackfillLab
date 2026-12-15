@@ -15,7 +15,9 @@ function runEntrypoint(args: readonly string[]) {
   return execFileAsync(process.execPath, [entrypoint, ...args]);
 }
 
-describe("CLI entry point (child process)", () => {
+// Each test starts Node.js processes, which can take seconds on a busy
+// machine or CI runner: well above Vitest's 5 s default for unit tests.
+describe("CLI entry point (child process)", { timeout: 30_000 }, () => {
   it("prints the version declared in package.json", async () => {
     const packageJson = JSON.parse(
       await readFile(new URL("../../../package.json", import.meta.url), "utf8"),
