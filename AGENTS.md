@@ -7,7 +7,7 @@ file; keep shared guidance here, not in them.
 ## Project
 
 BackfillLab is a local-first CLI for testing PostgreSQL backfill scripts
-against disposable databases. **Current state: 0.1.0.** `backfilllab run`
+against disposable databases. **Current state: 0.2.0.** `backfilllab run`
 interrupts an unmodified backfill at commit boundaries, restarts it and
 verifies the result against a calibrated clean run; `init` and `doctor`
 help users start. See the [README](README.md) for the user's view.
@@ -110,7 +110,6 @@ pnpm dev --help                  # run the CLI from source
 
 ## Not built yet
 
-Synthetic data generators beyond seed SQL, faults inside a transaction
-(statement or lock timeouts), an npm release and any AI-powered analysis
-are **future work** (see "Next" in the product brief). Do not start them as
-a side effect of another task.
+Synthetic data generators beyond seed SQL, an npm release and any
+AI-powered analysis are **future work** (see "Next" in the product brief).
+Do not start them as a side effect of another task.

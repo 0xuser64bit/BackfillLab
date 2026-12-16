@@ -2,7 +2,7 @@
 
 Five realistic backfills, each written twice: once with a bug that only
 shows up under interruption, retries, server-side errors or concurrent
-traffic, and once fixed. Run them all (about 15 seconds once the PostgreSQL
+traffic, and once fixed. Run them all (about 12 seconds once the PostgreSQL
 image is pulled):
 
 ```bash

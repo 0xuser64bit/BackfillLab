@@ -17,7 +17,7 @@ rather than by packages or services ([ADR 0001](decisions/0001-cli-first-modular
 | `src/reporting/` | Turning results into one versioned `RunReport` (`report.ts`) with rule-based hints (`hints.ts`), and rendering it for terminals, browsers (self-contained HTML), CI (JUnit XML) and job summaries (Markdown) ([ADR 0016](decisions/0016-one-report-model-four-renderings.md)) | `src/engine/` (result types), `src/runner/`, `src/verification/` |
 | `src/scaffold/` | The example scenario `backfilllab init` writes (`templates.ts`) | nothing internal |
 | `src/index.ts` | The package's public API: what scenario files import | `src/scenario/` |
-| `src/shared/` | Cross-cutting primitives with no product knowledge: `BackfillLabError`, `ExitCode`, `createLogger`, a seeded random generator (`random.ts`) and `mapWithLimit` (`concurrency.ts`) | nothing internal |
+| `src/shared/` | Cross-cutting primitives with no product knowledge: `BackfillLabError`, `ExitCode`, `createLogger`, a seeded random generator (`random.ts`), duration/plural formatting (`format.ts`) and `mapWithLimit` (`concurrency.ts`) | nothing internal |
 
 Test-only code lives outside `src/` and never ships:
 

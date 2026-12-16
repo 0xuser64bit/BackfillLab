@@ -45,7 +45,10 @@ jobs:
   display per scenario and trial. Faults that were never reached are
   reported as skipped.
 - The HTML report is one self-contained file (no network access needed),
-  suitable as a build artifact.
+  suitable as a build artifact, with scenario navigation and an expand-all
+  control.
+- Add `--bail` to stop after the first failing scenario and skip starting
+  servers for later PostgreSQL images.
 - Pin actions to commit SHAs in your own workflow, as this repository does.
 
 ## Reproducing a CI failure locally
@@ -68,9 +71,10 @@ Its top-level fields are `schemaVersion` (currently `1`), `tool`,
 `startedAt`, `durationMs`, `seed`, `postgres`, `passed`, `summary` and
 `scenarios`; each trial has an `id`, a `status` (`passed`, `failed` or
 `not-reached`), its `failures`, the `execution` with every attempt's exit
-and output tail, state differences, invariant results and a `reproduce`
-command. Fields are only added within a schema version; anything else
-bumps `schemaVersion`
+and output tail, state differences, invariant results, observations (server
+errors, blocking locks, workload statistics), the fault target statement and
+a `reproduce` command. Fields are only added within a schema version;
+anything else bumps `schemaVersion`
 ([ADR 0016](../architecture/decisions/0016-one-report-model-four-renderings.md)).
 
 ## Speed

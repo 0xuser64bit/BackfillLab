@@ -46,7 +46,9 @@ scenario ─► disposable PostgreSQL ─► template (schema + seed, frozen)
 
    After a fault the backfill is restarted, up to `maxRestarts` times. A
    `rerun` trial runs it again on the finished result; a `concurrent` trial
-   runs application statements alongside it
+   runs application statements alongside it and fails if any of them error,
+   because an application statement that a lock timeout or conflict breaks
+   is as much a production failure as a wrong final row
    ([ADR 0012](../architecture/decisions/0012-unmodified-scripts-behind-a-fault-injecting-proxy.md),
    [ADR 0015](../architecture/decisions/0015-seeded-trial-plans-and-run-orchestration.md)).
 5. **Verification.** Each trial's final state is compared with the clean

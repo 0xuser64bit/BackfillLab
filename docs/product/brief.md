@@ -31,7 +31,7 @@ deterministically, whether it is safe to interrupt and resume. It:
   timeouts at exact commit boundaries, then restarts the backfill;
 - exercises reruns (idempotency) and concurrent application writes;
 - verifies every trial against a calibrated clean run, user invariants and
-  limits;
+  limits (rows per commit, transaction duration, blocking locks);
 - reports in the terminal, JSON, self-contained HTML, JUnit XML and
   Markdown, with a reproduce command for every trial;
 - runs in CI, with exit codes and a GitHub job summary.
@@ -66,7 +66,7 @@ deterministically, whether it is safe to interrupt and resume. It:
 
 ## Current status
 
-Version 0.1.0: the `run`, `init` and `doctor` commands and every capability
+Version 0.2.0: the `run`, `init` and `doctor` commands and every capability
 above, with five example backfills (each broken and fixed) in `examples/`.
 
 ## Next

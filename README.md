@@ -50,6 +50,7 @@ show up when that happens:
 | The process dies between a batch and its checkpoint | Work is applied twice on restart (prices × 100 × 100) |
 | The connection drops during `COMMIT` that succeeded | The client retries a batch that already committed |
 | The connection drops before `COMMIT` | Progress was saved, but the batch was rolled back |
+| A statement times out inside a batch | The script catches the error, moves on and exits 0, leaving that batch undone |
 | The backfill is run again after finishing | It is not idempotent and changes data again |
 | The application writes while the backfill runs | Read-modify-write loses the application's updates |
 | `OFFSET` pagination over rows being changed | Rows are skipped even without any interruption |
@@ -77,8 +78,9 @@ that moment reproducible.
    - **concurrent** runs application statements alongside the backfill.
 4. **Verify each trial deterministically:** compare every table with the
    clean run, check your invariants, and enforce limits (rows per commit,
-   blocking locks). An AI or heuristic never decides a verdict; rule-based
-   hints only suggest a likely cause.
+   transaction duration, blocking locks). Application statements that fail
+   during the concurrent trial fail it too. An AI or heuristic never decides
+   a verdict; rule-based hints only suggest a likely cause.
 5. **Report** in the terminal, plus JSON, self-contained HTML, JUnit XML and
    a Markdown summary. Every trial prints a reproduce command; the seed
    fixes the data and the plan, so a failure replays exactly.
@@ -99,16 +101,16 @@ git clone https://github.com/0xuser64bit/BackfillLab.git
 cd BackfillLab
 pnpm install --frozen-lockfile
 pnpm dev doctor          # checks Node.js and that Docker can start PostgreSQL
-pnpm dev run examples    # 10 scenarios, 93 trials, about 15 seconds
+pnpm dev run examples    # 10 scenarios, 93 trials, about 12 seconds
 ```
 
 To use it on your own project, build and pack it, then install the tarball
 as a dev dependency:
 
 ```bash
-pnpm build && pnpm pack                      # writes backfilllab-0.1.0.tgz
+pnpm build && pnpm pack                      # writes backfilllab-0.2.0.tgz
 cd ../your-project
-npm install --save-dev ../BackfillLab/backfilllab-0.1.0.tgz
+npm install --save-dev ../BackfillLab/backfilllab-0.2.0.tgz
 npx backfilllab init                         # writes backfills/example.scenario.ts
 npx backfilllab run backfills
 ```
