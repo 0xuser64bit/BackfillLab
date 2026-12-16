@@ -8,7 +8,8 @@
 <meta property="og:title" content="BackfillLab">
 <meta property="og:description" content="Find out what your PostgreSQL backfill does when it is interrupted, before production does.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f4f1e8">
+<meta name="theme-color" content="#f4f1e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121310" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23191813'/%3E%3Cpath d='M4 16h8M20 16h8' stroke='%23f4f1e8' stroke-width='2.6'/%3E%3Cpath d='M12.5 22l7-12' stroke='%23e05545' stroke-width='2.6'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -823,9 +824,9 @@ figure{margin:0}
       const selection=window.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-      announce("Code selected; copy it with your keyboard");
+      return true;
     }catch{
-      announce("Copy failed; select the code manually");
+      return false;
     }
   };
   document.addEventListener("click",(event)=>{
@@ -843,8 +844,9 @@ figure{margin:0}
       setTimeout(reset,1500);
     };
     const fallback=()=>{
-      selectCode(pre);
-      button.textContent="Selected";
+      const selected=selectCode(pre);
+      button.textContent=selected?"Selected":"Copy failed";
+      announce(selected?"Code selected; copy it with your keyboard":"Copy failed; select the code manually");
       setTimeout(reset,1800);
     };
     if(navigator.clipboard?.writeText){
