@@ -20,7 +20,9 @@ meaning.
 - Concurrent trials now fail when application statements error, reporting
   the failed statement count, first SQLSTATE and message, and showing
   application errors in HTML observations.
-- Fault trial details show the normalized SQL statement a fault struck on.
+- Fault trial details show the normalized SQL statement a fault struck on,
+  and a hint identifies a swallowed statement error without blaming trials
+  that properly restarted.
 - `backfilllab run --bail` stops after the first failing scenario and skips
   starting servers for later PostgreSQL images.
 - HTML reports have scenario navigation chips and an expand-all control;

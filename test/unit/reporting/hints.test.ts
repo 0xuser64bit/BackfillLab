@@ -4,6 +4,7 @@ import { hintsFor } from "../../../src/reporting/hints.ts";
 import type { FaultKind } from "../../../src/scenario/definition.ts";
 import type { TableComparison } from "../../../src/verification/compare.ts";
 import {
+  attempt,
   DIVERGED_PRODUCTS,
   divergedTrial,
   faultTrial,
@@ -187,16 +188,48 @@ describe("hintsFor", () => {
     expect(titles([failing])).toEqual([title]);
   });
 
-  it("points out a swallowed statement error when a timeout trial still exits cleanly", () => {
+  it("points out a swallowed statement error when the struck attempt exited cleanly", () => {
+    const swallowed = (
+      kind: "statement-timeout" | "lock-timeout",
+    ): TrialResult =>
+      faultTrial(kind, 2, {
+        passed: false,
+        failures: [{ check: "state", message: "differs" }],
+        execution: {
+          outcome: "completed",
+          attempts: [
+            attempt({
+              struck: true,
+              commits: 2,
+              result: {
+                exitCode: 0,
+                signal: null,
+                killed: false,
+              },
+            }),
+          ],
+          commits: 2,
+          rowsWritten: 0,
+          largestCommit: 1,
+          durationMs: 100,
+        },
+      });
+
     expect(
-      titles([
-        failingFault("statement-timeout", withDifference({})),
-        faultTrial("lock-timeout", 2, {
-          passed: false,
-          failures: [{ check: "state", message: "differs" }],
-        }),
-      ]),
+      titles([swallowed("statement-timeout"), swallowed("lock-timeout")]),
     ).toEqual(["A failed statement was ignored"]);
+  });
+
+  it("does not blame an ignored statement when the failed attempt restarted", () => {
+    const restarted = faultTrial("statement-timeout", 2, {
+      passed: false,
+      failures: [{ check: "state", message: "differs" }],
+      state: { matches: false, tables: [DIVERGED_PRODUCTS] },
+    });
+
+    expect(titles([restarted])).toEqual([
+      "Work is applied twice after a restart",
+    ]);
   });
 
   it("explains ambiguous commits on top of the state they left", () => {

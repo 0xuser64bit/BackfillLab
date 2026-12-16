@@ -80,13 +80,18 @@ export function hintsFor(result: ScenarioResult): Hint[] {
     "When the connection drops during COMMIT, the client cannot know whether the transaction committed. Retrying the batch must be safe in both cases: make the batch idempotent, or check whether its effect is already there before redoing it.",
   );
   add(
-    failed.filter(
-      (trial) =>
-        trial.kind === "fault" &&
-        trial.execution.outcome === "completed" &&
-        (trial.fault?.kind === "statement-timeout" ||
-          trial.fault?.kind === "lock-timeout"),
-    ),
+    failed.filter((trial) => {
+      if (
+        trial.kind !== "fault" ||
+        trial.execution.outcome !== "completed" ||
+        (trial.fault?.kind !== "statement-timeout" &&
+          trial.fault?.kind !== "lock-timeout")
+      ) {
+        return false;
+      }
+      const last = trial.execution.attempts.at(-1);
+      return last?.struck === true && last.result.exitCode === 0;
+    }),
     "A failed statement was ignored",
     "The backfill kept running after a statement failed, so the rolled-back batch was never retried. Let batch errors propagate so the job runner restarts the backfill, or check that each batch actually applied before advancing progress.",
   );
