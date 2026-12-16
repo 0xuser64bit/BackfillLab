@@ -78,6 +78,25 @@ describe("renderHtml", () => {
     expect(html).toContain('<input type="checkbox" id="only-failing" checked>');
   });
 
+  it("links to each scenario and can expand every details section at once", () => {
+    const html = renderHtml(
+      report(
+        scenario(),
+        scenario({ name: "other", trials: [trial(), divergedTrial()] }),
+      ),
+    );
+
+    expect(html).toContain('<nav class="scenario-nav" aria-label="Scenarios">');
+    expect(html).toContain(
+      '<a class="scenario-chip pass" href="#prices"><i aria-hidden="true"></i>prices</a>',
+    );
+    expect(html).toContain(
+      '<a class="scenario-chip fail" href="#other"><i aria-hidden="true"></i>other</a>',
+    );
+    expect(html).toContain('id="toggle-details"');
+    expect(html).toContain('querySelectorAll("details")');
+  });
+
   it("escapes every value that comes from scenarios, backfills and databases", () => {
     const difference = DIVERGED_PRODUCTS.difference;
     if (difference === undefined) {

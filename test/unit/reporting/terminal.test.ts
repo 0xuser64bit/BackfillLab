@@ -159,7 +159,7 @@ describe("renderTerminal", () => {
     );
   });
 
-  it("lists every trial and the exclusions when verbose", () => {
+  it("lists every trial when verbose, and exclusions even without it", () => {
     const verbose = report(
       scenario({
         comparison: {
@@ -177,10 +177,55 @@ describe("renderTerminal", () => {
       }),
     );
     const text = renderTerminal(verbose, { color: false, verbose: true });
+    const compact = renderTerminal(verbose, plain);
 
     expect(text).toContain("    ✓ crash@3  process killed after commit 3");
     expect(text).toContain(
       "  not compared: public.products.updated_at (nondeterministic)",
+    );
+    expect(compact).not.toContain("    ✓ crash@3");
+    expect(compact).toContain(
+      "  not compared: public.products.updated_at (nondeterministic)",
+    );
+  });
+
+  it("shows observed server and application errors and invariant errors", () => {
+    const failed = trial({
+      id: "concurrent",
+      kind: "concurrent",
+      passed: false,
+      failures: [{ check: "execution", message: "application workload error" }],
+      invariants: [
+        {
+          name: "broken check",
+          kind: "assert",
+          status: "error",
+          message: "must return one row with one boolean column",
+        },
+      ],
+      observations: {
+        ...trial().observations,
+        errors: [{ code: "57014", message: "statement timeout", count: 1 }],
+        workload: {
+          statements: 3,
+          failedStatements: 1,
+          errors: [{ code: "55P03", message: "lock timeout", count: 1 }],
+        },
+      },
+    });
+
+    const text = renderTerminal(
+      report(scenario({ trials: [trial(), failed] })),
+      plain,
+    );
+
+    expect(text).toContain(
+      [
+        '    invariant "broken check": must return one row with one boolean column',
+        "    observed:",
+        "      1× 57014: statement timeout",
+        "      application: 1× 55P03: lock timeout",
+      ].join("\n"),
     );
   });
 

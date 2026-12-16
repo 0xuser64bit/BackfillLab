@@ -9,7 +9,7 @@ import type { RunReport, ScenarioReport, TrialReport } from "./report.ts";
 
 export interface TerminalOptions {
   readonly color: boolean;
-  /** Show every trial, not only failing ones, plus exclusions. */
+  /** Show every trial, not only failing ones. */
   readonly verbose?: boolean;
 }
 
@@ -141,7 +141,7 @@ function renderScenario(
   for (const note of scenario.notes) {
     lines.push(`  ${style.dim(`note: ${note}`)}`);
   }
-  if (verbose && scenario.comparison !== undefined) {
+  if (scenario.comparison !== undefined) {
     for (const exclusion of scenario.comparison.exclusions) {
       lines.push(
         style.dim(
@@ -164,12 +164,29 @@ function renderDetails(trial: TrialReport, style: Styler): string[] {
   const lines: string[] = [];
   const differing = trial.state?.tables ?? [];
   const failedInvariants = trial.invariants.filter(
-    (invariant) => invariant.status === "failed",
+    (invariant) =>
+      invariant.status === "failed" || invariant.status === "error",
   );
   const lastAttempt = trial.execution.attempts.at(-1);
   const failedRun =
     trial.execution.outcome !== "completed" && lastAttempt !== undefined;
-  if (differing.length === 0 && failedInvariants.length === 0 && !failedRun) {
+  const observed = [
+    ...trial.observations.errors.map(
+      (error) => `${error.count}× ${error.code}: ${error.message}`,
+    ),
+    ...(trial.observations.workload?.errors ?? []).map(
+      (error) => `application: ${error.count}× ${error.code}: ${error.message}`,
+    ),
+    ...trial.observations.blockingLocks.map(
+      (lock) => `blocking lock: ${lock.sql}`,
+    ),
+  ];
+  if (
+    differing.length === 0 &&
+    failedInvariants.length === 0 &&
+    !failedRun &&
+    observed.length === 0
+  ) {
     return lines;
   }
   lines.push("", `  ${style.bold(trial.id)}`);
@@ -208,6 +225,12 @@ function renderDetails(trial: TrialReport, style: Styler): string[] {
           .slice(-6)
           .map((line) => style.dim(`      ${line}`)),
       );
+    }
+  }
+  if (observed.length > 0) {
+    lines.push("    observed:");
+    for (const fact of observed) {
+      lines.push(style.dim(`      ${fact}`));
     }
   }
   return lines;
