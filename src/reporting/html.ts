@@ -10,6 +10,10 @@ import type { RunReport, ScenarioReport, TrialReport } from "./report.ts";
 /**
  * Renders a run as one self-contained HTML file: no external fonts,
  * scripts or styles, so it can be attached to CI runs and opened offline.
+ *
+ * The report is an evidence document, not a dashboard: a verdict band, a
+ * fault matrix along the clean run's commits, and one ruled ledger per
+ * scenario. Every visual cue comes from the data (status, commit, diff).
  */
 export function renderHtml(report: RunReport): string {
   const title = `BackfillLab report: ${report.passed ? "passed" : "failed"}`;
@@ -17,26 +21,41 @@ export function renderHtml(report: RunReport): string {
   const versions = [
     ...new Set(report.postgres.map((server) => server.version)),
   ].join(", ");
+  const triggered = report.startedAt
+    .replace("T", " ")
+    .replace(/\.\d+Z$/, " UTC");
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <meta name="generator" content="BackfillLab ${escapeHtml(report.tool.version)}">
 <title>${escapeHtml(title)}</title>
 <style>${STYLES}</style>
 </head>
 <body>
-<header class="top">
-  <div class="brand"><span class="logo" aria-hidden="true">${LOGO}</span>BackfillLab</div>
-  <div class="meta">seed <code>${report.seed}</code> · ${versions === "" ? "" : `PostgreSQL ${escapeHtml(versions)} · `}${escapeHtml(formatDuration(report.durationMs))} · <time datetime="${escapeHtml(report.startedAt)}">${escapeHtml(report.startedAt.replace("T", " ").replace(/\.\d+Z$/, " UTC"))}</time></div>
+<a class="skip-link" href="#main">Skip to report</a>
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="brand"><span class="logo" aria-hidden="true">${LOGO}</span><span class="brand-name">BackfillLab</span><span class="brand-doc">Run report</span></div>
+    <dl class="meta">
+      <div><dt>Seed</dt><dd><code>${report.seed}</code></dd></div>
+      ${versions === "" ? "" : `<div><dt>PostgreSQL</dt><dd>${escapeHtml(versions)}</dd></div>`}
+      <div><dt>Duration</dt><dd>${escapeHtml(formatDuration(report.durationMs))}</dd></div>
+      <div><dt>Started</dt><dd><time datetime="${escapeHtml(report.startedAt)}">${escapeHtml(triggered)}</time></dd></div>
+    </dl>
+  </div>
 </header>
-<main>
-  <section class="verdict ${report.passed ? "pass" : "fail"}">
-    <div class="verdict-mark" aria-hidden="true">${report.passed ? "✓" : "✗"}</div>
-    <div>
-      <h1>${report.passed ? "Safe to resume" : "Unsafe under interruption"}</h1>
-      <p>${report.passed ? "Every trial ended in the same state as an uninterrupted run, and every invariant held." : "At least one interrupted, repeated or concurrent run ended in a different or invalid state. Details below."}</p>
+<div class="frame">
+  <section class="verdict ${report.passed ? "pass" : "fail"}" aria-labelledby="verdict-title">
+    <div class="verdict-main">
+      <p class="eyebrow">Verdict</p>
+      <div class="verdict-heading">
+        <span class="verdict-mark" aria-hidden="true">${report.passed ? PASS_ICON : FAIL_ICON}</span>
+        <h1 id="verdict-title">${report.passed ? "Safe to resume" : "Unsafe under interruption"}</h1>
+      </div>
+      <p class="verdict-summary">${report.passed ? "Every trial ended in the same state as an uninterrupted run, and every invariant held." : "At least one interrupted, repeated or concurrent run ended in a different or invalid state. Details below."}</p>
     </div>
     <dl class="stats">
       ${stat("Scenarios", `${summary.passed}/${summary.scenarios}`, "passed")}
@@ -44,29 +63,39 @@ export function renderHtml(report: RunReport): string {
       ${stat("Failed trials", String(summary.failedTrials), summary.failedTrials === 0 ? "none" : "need a fix")}${summary.notReachedTrials === 0 ? "" : stat("Not reached", String(summary.notReachedTrials), "fault never struck")}
     </dl>
   </section>
-  <nav class="scenario-nav" aria-label="Scenarios">
-    ${report.scenarios
-      .map((scenario) => {
-        const status =
-          scenario.error !== undefined
-            ? "error"
-            : scenario.passed
-              ? "pass"
-              : "fail";
-        return `<a class="scenario-chip ${status}" href="#${escapeHtml(anchor(scenario.name))}"><i aria-hidden="true"></i>${escapeHtml(scenario.name)}</a>`;
-      })
-      .join("")}
-  </nav>
-  <div class="toolbar">
-    <button type="button" class="toggle-details" id="toggle-details">Expand all</button>
-    <label><input type="checkbox" id="only-failing"${report.passed ? "" : " checked"}> Show failing trials only</label>
+  <div class="layout">
+    <aside class="side">
+      <div class="side-block">
+        <p class="eyebrow">Scenarios</p>
+        <nav class="scenario-nav" aria-label="Scenarios">
+          ${report.scenarios
+            .map((scenario) => {
+              const status =
+                scenario.error !== undefined
+                  ? "error"
+                  : scenario.passed
+                    ? "pass"
+                    : "fail";
+              return `<a class="scenario-chip ${status}" href="#${escapeHtml(anchor(scenario.name))}"><i aria-hidden="true"></i>${escapeHtml(scenario.name)}</a>`;
+            })
+            .join("\n          ")}
+        </nav>
+      </div>
+      <div class="side-block controls">
+        <p class="eyebrow">View</p>
+        <label class="check"><input type="checkbox" id="only-failing"${report.passed ? "" : " checked"}> Show failing trials only</label>
+        <button type="button" class="toggle-details" id="toggle-details">Expand all</button>
+      </div>
+    </aside>
+    <main id="main">
+      ${report.scenarios.map((scenario, index) => renderScenario(scenario, index, report.scenarios.length)).join("\n")}
+      <footer>
+        <p>Generated by BackfillLab ${escapeHtml(report.tool.version)}. Verdicts come only from deterministic checks; “likely causes” are rule-based guidance and never change a verdict.</p>
+        <p>Machine-readable results: <code>--json</code> (schema version ${report.schemaVersion}).</p>
+      </footer>
+    </main>
   </div>
-  ${report.scenarios.map(renderScenario).join("\n")}
-  <footer>
-    Generated by BackfillLab ${escapeHtml(report.tool.version)}. Verdicts come only from deterministic checks; “likely causes” are rule-based guidance and never change a verdict.
-    Machine-readable results: <code>--json</code> (schema version ${report.schemaVersion}).
-  </footer>
-</main>
+</div>
 <script>${SCRIPT}</script>
 </body>
 </html>
@@ -77,7 +106,11 @@ function stat(label: string, value: string, note: string): string {
   return `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}<small>${escapeHtml(note)}</small></dd></div>`;
 }
 
-function renderScenario(scenario: ScenarioReport): string {
+function renderScenario(
+  scenario: ScenarioReport,
+  index: number,
+  total: number,
+): string {
   const status = scenario.error
     ? '<span class="pill error">error</span>'
     : scenario.passed
@@ -85,11 +118,12 @@ function renderScenario(scenario: ScenarioReport): string {
       : '<span class="pill fail">failed</span>';
   const parts = [
     `<section class="scenario ${scenario.passed ? "passed" : "failed"}" id="${escapeHtml(anchor(scenario.name))}">`,
-    `<header><h2>${escapeHtml(scenario.name)} ${status}</h2><div class="file"><code>${escapeHtml(scenario.file)}</code> · ${escapeHtml(plural(scenario.trials.length, "trial"))} · ${escapeHtml(formatDuration(scenario.durationMs))}</div>`,
-    scenario.description === undefined
-      ? ""
-      : `<p class="description">${escapeHtml(scenario.description)}</p>`,
-    "</header>",
+    `<header class="scenario-head">
+  <div class="scenario-kicker"><span class="scenario-index">Scenario ${String(index + 1).padStart(2, "0")} / ${String(total).padStart(2, "0")}</span>${status}</div>
+  <h2>${escapeHtml(scenario.name)}</h2>
+  <p class="file"><code>${escapeHtml(scenario.file)}</code><span class="sep" aria-hidden="true">·</span>${escapeHtml(plural(scenario.trials.length, "trial"))}<span class="sep" aria-hidden="true">·</span>${escapeHtml(formatDuration(scenario.durationMs))}</p>
+  ${scenario.description === undefined ? "" : `<p class="description">${escapeHtml(scenario.description)}</p>`}
+</header>`,
   ];
   if (scenario.error !== undefined) {
     parts.push(
@@ -105,19 +139,19 @@ function renderScenario(scenario: ScenarioReport): string {
       `<div class="callout hints"><h3>Likely causes <small>rule-based guidance, not part of the verdict</small></h3>${scenario.hints
         .map(
           (hint) =>
-            `<div class="hint"><strong>${escapeHtml(hint.title)}</strong> <span class="trials">${hint.trials.map((trial) => `<a href="#${escapeHtml(anchor(`${scenario.name}-${trial}`))}">${escapeHtml(trial)}</a>`).join(" ")}</span><p>${escapeHtml(hint.detail)}</p></div>`,
+            `<div class="hint"><div class="hint-head"><strong>${escapeHtml(hint.title)}</strong> <span class="trials">${hint.trials.map((trial) => `<a href="#${escapeHtml(anchor(`${scenario.name}-${trial}`))}">${escapeHtml(trial)}</a>`).join(" ")}</span></div><p>${escapeHtml(hint.detail)}</p></div>`,
         )
         .join("")}</div>`,
     );
   }
   parts.push(
     `<p class="all-passed">${escapeHtml(plural(scenario.trials.length, "trial"))} passed.</p>`,
-    `<table class="trials"><thead><tr><th>Trial</th><th>What happened</th><th class="num">Attempts</th><th class="num">Commits</th><th class="num">Time</th><th>Result</th></tr></thead><tbody>`,
+    `<div class="trials-wrap"><table class="trials"><thead><tr><th scope="col">Trial</th><th scope="col">What happened</th><th scope="col" class="num">Attempts</th><th scope="col" class="num">Commits</th><th scope="col" class="num">Time</th><th scope="col">Result</th></tr></thead><tbody>`,
     ...scenario.trials.map((trial) => renderTrial(scenario, trial)),
-    "</tbody></table>",
+    "</tbody></table></div>",
   );
   parts.push(
-    `<div class="reproduce"><span>Run again</span><code>${escapeHtml(scenario.reproduce)}</code><button type="button" class="copy" data-copy="${escapeHtml(scenario.reproduce)}">Copy</button></div>`,
+    `<div class="reproduce"><span>Run again</span><code>${escapeHtml(scenario.reproduce)}</code><button type="button" class="copy" data-copy="${escapeHtml(scenario.reproduce)}" aria-label="Copy reproduce command">Copy</button></div>`,
   );
   parts.push(renderCoverage(scenario));
   if (scenario.notes.length > 0) {
@@ -129,7 +163,18 @@ function renderScenario(scenario: ScenarioReport): string {
   return parts.join("\n");
 }
 
-/** Where each fault struck along the clean run's commits, and how it ended. */
+const FAULT_ROWS = [
+  { kind: "crash", label: "crash" },
+  { kind: "ambiguous-commit", label: "ambiguous commit" },
+  { kind: "connection-loss", label: "connection loss" },
+  { kind: "statement-timeout", label: "statement timeout" },
+  { kind: "lock-timeout", label: "lock timeout" },
+] as const;
+
+/**
+ * Where each fault struck along the clean run's commits, and how it ended:
+ * one row per fault kind, one column per commit, one mark per trial.
+ */
 function renderTimeline(scenario: ScenarioReport): string {
   const clean = scenario.trials.find((trial) => trial.kind === "clean");
   const faults = scenario.trials.filter(
@@ -139,49 +184,57 @@ function renderTimeline(scenario: ScenarioReport): string {
   if (commits === 0 || faults.length === 0) {
     return "";
   }
-  const width = 760;
-  const left = 24;
-  const right = 24;
-  const rows = [
-    "crash",
-    "ambiguous-commit",
-    "connection-loss",
-    "statement-timeout",
-    "lock-timeout",
-  ] as const;
-  const x = (commit: number) =>
-    commits === 1
-      ? left + (width - left - right) / 2
-      : left + ((commit - 1) / (commits - 1)) * (width - left - right);
-  const rowY = (index: number) => 34 + index * 30;
-  const lastRow = rowY(rows.length - 1);
-  const ticks = timelineTicks(commits)
+  const labels = new Set(timelineTicks(commits));
+  const marks = new Map<string, TrialReport[]>();
+  for (const trial of faults) {
+    const fault = trial.fault;
+    if (fault === undefined) {
+      continue;
+    }
+    const key = `${fault.kind}@${fault.commit}`;
+    const existing = marks.get(key);
+    if (existing === undefined) {
+      marks.set(key, [trial]);
+    } else {
+      existing.push(trial);
+    }
+  }
+  const axis = Array.from({ length: commits }, (_, index) => index + 1)
     .map(
       (commit) =>
-        `<line x1="${x(commit)}" x2="${x(commit)}" y1="18" y2="${lastRow + 12}" class="tick"/><text x="${x(commit)}" y="12" class="tick-label">${commit}</text>`,
+        `<span class="axis-tick" aria-hidden="true">${labels.has(commit) ? commit : ""}</span>`,
     )
     .join("");
-  const lanes = rows
-    .map(
-      (_, index) =>
-        `<line x1="${left}" x2="${width - right}" y1="${rowY(index)}" y2="${rowY(index)}" class="lane"/>`,
-    )
-    .join("");
-  const marks = faults
-    .map((trial) => {
-      const fault = trial.fault;
-      if (fault === undefined) {
-        return "";
-      }
-      const cx = x(fault.commit);
-      const cy = rowY(rows.indexOf(fault.kind));
-      const state = !fault.struck ? "skipped" : trial.passed ? "pass" : "fail";
-      return `<a href="#${escapeHtml(anchor(`${scenario.name}-${trial.id}`))}"><title>${escapeHtml(`${trial.id}: ${trial.status.replace("-", " ")}`)}</title>${shape(fault.kind, cx, cy, state)}</a>`;
-    })
-    .join("");
-  return `<figure class="timeline"><figcaption>Faults along the clean run's ${escapeHtml(plural(commits, "commit"))} <span class="legend"><i class="dot pass"></i>passed <i class="dot fail"></i>failed <i class="dot skipped"></i>not reached</span></figcaption>
-<div class="timeline-body"><div class="lanes"><span>crash</span><span>ambiguous commit</span><span>connection loss</span><span>statement timeout</span><span>lock timeout</span></div>
-<svg viewBox="0 0 ${width} ${lastRow + 18}" role="img" aria-label="Fault trials by commit">${ticks}${lanes}${marks}</svg></div></figure>`;
+  const lanes = FAULT_ROWS.map((row) => {
+    const cells = Array.from({ length: commits }, (_, index) => {
+      const cellTrials = marks.get(`${row.kind}@${index + 1}`) ?? [];
+      const marksInCell = cellTrials
+        .map((trial) => {
+          const state = !trial.fault?.struck
+            ? "skipped"
+            : trial.passed
+              ? "pass"
+              : "fail";
+          const name = `${trial.id}: ${state === "skipped" ? "not reached" : state === "pass" ? "passed" : "failed"}`;
+          return `<a class="mark ${state}" href="#${escapeHtml(anchor(`${scenario.name}-${trial.id}`))}" title="${escapeHtml(name)}" aria-label="${escapeHtml(name)}"><svg viewBox="-10 -10 20 20" aria-hidden="true">${glyph(row.kind)}</svg></a>`;
+        })
+        .join("");
+      return `<span class="cell">${marksInCell}</span>`;
+    }).join("");
+    return `<div class="lane-label">${escapeHtml(row.label)}</div>${cells}`;
+  }).join("");
+  return `<figure class="timeline" aria-label="Fault coverage along the clean run">
+  <figcaption class="timeline-caption">
+    <span class="fig-title">Fault coverage</span>
+    <span class="fig-note">Each mark is one trial, placed at the commit where its fault strikes along the clean run's ${escapeHtml(plural(commits, "commit"))}.</span>
+    <span class="legend"><span class="legend-item pass"><svg viewBox="-10 -10 20 20" aria-hidden="true"><circle r="6.5"/></svg>passed</span><span class="legend-item fail"><svg viewBox="-10 -10 20 20" aria-hidden="true"><circle r="6.5"/></svg>failed</span><span class="legend-item skipped"><svg viewBox="-10 -10 20 20" aria-hidden="true"><circle r="6.5"/></svg>not reached</span></span>
+  </figcaption>
+  <div class="timeline-scroll" tabindex="0" role="group" aria-label="Fault matrix; scrolls horizontally">
+    <div class="fault-matrix" style="--commits:${commits}">
+      <div class="axis-corner" aria-hidden="true"></div>${axis}${lanes}
+    </div>
+  </div>
+</figure>`;
 }
 
 function timelineTicks(commits: number): number[] {
@@ -197,25 +250,21 @@ function timelineTicks(commits: number): number[] {
   return [...new Set(ticks)];
 }
 
-function shape(kind: string, cx: number, cy: number, state: string): string {
-  const r = 8;
+/** The geometric mark for a fault kind, in a -10..10 viewBox. */
+function glyph(kind: string): string {
   if (kind === "ambiguous-commit") {
-    return `<rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" transform="rotate(45 ${cx} ${cy})" class="mark ${state}"/>`;
+    return '<path d="M0 -8L8 0L0 8L-8 0Z"/>';
   }
   if (kind === "connection-loss") {
-    return `<path d="M${cx} ${cy - r - 1} L${cx + r + 1} ${cy + r} L${cx - r - 1} ${cy + r} Z" class="mark ${state}"/>`;
+    return '<path d="M-8 -6H8L0 8Z"/>';
   }
   if (kind === "statement-timeout") {
-    return `<rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" rx="2" class="mark ${state}"/>`;
+    return '<rect x="-7" y="-7" width="14" height="14"/>';
   }
   if (kind === "lock-timeout") {
-    const points = Array.from({ length: 5 }, (_, index) => {
-      const angle = -Math.PI / 2 + (index * 2 * Math.PI) / 5;
-      return `${(cx + (r + 1) * Math.cos(angle)).toFixed(1)},${(cy + (r + 1) * Math.sin(angle)).toFixed(1)}`;
-    }).join(" ");
-    return `<polygon points="${points}" class="mark ${state}"/>`;
+    return '<path d="M0 -8L7 -4V4L0 8L-7 4V-4Z"/>';
   }
-  return `<circle cx="${cx}" cy="${cy}" r="${r}" class="mark ${state}"/>`;
+  return '<circle r="6.5"/>';
 }
 
 function renderTrial(scenario: ScenarioReport, trial: TrialReport): string {
@@ -226,7 +275,7 @@ function renderTrial(scenario: ScenarioReport, trial: TrialReport): string {
       : trial.status === "failed"
         ? '<span class="pill fail">failed</span>'
         : '<span class="pill skip">not reached</span>';
-  const row = `<tr class="trial ${trial.passed ? "passed" : "failed"}" id="${escapeHtml(id)}"><td><code>${escapeHtml(trial.id)}</code></td><td>${escapeHtml(describeTrial(trial))}${trial.failures.map((failure) => `<div class="failure">${escapeHtml(failure.message)}</div>`).join("")}</td><td class="num">${trial.execution.attempts.length}</td><td class="num">${trial.execution.commits}</td><td class="num">${escapeHtml(formatDuration(trial.execution.durationMs))}</td><td>${result}</td></tr>`;
+  const row = `<tr class="trial ${trial.passed ? "passed" : "failed"}" id="${escapeHtml(id)}"><td data-label="Trial"><code>${escapeHtml(trial.id)}</code></td><td data-label="What happened">${escapeHtml(describeTrial(trial))}${trial.failures.map((failure) => `<div class="failure">${escapeHtml(failure.message)}</div>`).join("")}</td><td data-label="Attempts" class="num">${trial.execution.attempts.length}</td><td data-label="Commits" class="num">${trial.execution.commits}</td><td data-label="Time" class="num">${escapeHtml(formatDuration(trial.execution.durationMs))}</td><td data-label="Result" class="result">${result}</td></tr>`;
   const details = renderTrialDetails(trial);
   return details === ""
     ? row
@@ -245,14 +294,14 @@ function renderTrialDetails(trial: TrialReport): string {
     const samples = table.difference?.samples ?? [];
     if (samples.length > 0) {
       parts.push(
-        `<table class="diff"><thead><tr><th>Row</th><th>Kind</th><th>Column</th><th>Clean run</th><th>This trial</th><th>Before backfill</th></tr></thead><tbody>${samples
+        `<div class="table-scroll"><table class="diff"><thead><tr><th scope="col">Row</th><th scope="col">Kind</th><th scope="col">Column</th><th scope="col">Clean run</th><th scope="col">This trial</th><th scope="col">Before backfill</th></tr></thead><tbody>${samples
           .flatMap((sample) =>
             sample.columns.map(
               (column, index) =>
                 `<tr>${index === 0 ? `<td rowspan="${sample.columns.length}"><code>${escapeHtml(sample.key)}</code></td><td rowspan="${sample.columns.length}">${escapeHtml(sampleKind(sample.kind, sample.cause))}</td>` : ""}<td><code>${escapeHtml(column.column)}</code></td><td>${value(column.expected)}</td><td class="actual">${value(column.actual)}</td><td>${column.original === undefined ? '<span class="muted">—</span>' : value(column.original)}</td></tr>`,
             ),
           )
-          .join("")}</tbody></table>`,
+          .join("")}</tbody></table></div>`,
       );
     }
     if (table.unreadable !== undefined) {
@@ -278,7 +327,7 @@ function renderTrialDetails(trial: TrialReport): string {
       `<h4>Attempts</h4><ol class="attempts">${attempts
         .map((attempt) => {
           const output = (attempt.stderr || attempt.stdout).trim();
-          return `<li><span>${escapeHtml(attempt.ended)}</span> · ${escapeHtml(plural(attempt.commits, "commit"))} · ${escapeHtml(formatDuration(attempt.durationMs))}${attempt.struck ? " · <strong>fault struck</strong>" : ""}${output === "" ? "" : `<pre>${escapeHtml(output.split("\n").slice(-12).join("\n"))}</pre>`}</li>`;
+          return `<li><span class="attempt-meta">${escapeHtml(attempt.ended)} · ${escapeHtml(plural(attempt.commits, "commit"))} · ${escapeHtml(formatDuration(attempt.durationMs))}${attempt.struck ? " · <strong>fault struck</strong>" : ""}</span>${output === "" ? "" : `<pre>${escapeHtml(output.split("\n").slice(-12).join("\n"))}</pre>`}</li>`;
         })
         .join("")}</ol>`,
     );
@@ -300,7 +349,7 @@ function renderTrialDetails(trial: TrialReport): string {
   }
   if (!trial.passed) {
     parts.push(
-      `<div class="reproduce small"><span>Reproduce</span><code>${escapeHtml(trial.reproduce)}</code><button type="button" class="copy" data-copy="${escapeHtml(trial.reproduce)}">Copy</button></div>`,
+      `<div class="reproduce small"><span>Reproduce</span><code>${escapeHtml(trial.reproduce)}</code><button type="button" class="copy" data-copy="${escapeHtml(trial.reproduce)}" aria-label="Copy reproduce command">Copy</button></div>`,
     );
   }
   return parts.join("");
@@ -312,17 +361,17 @@ function renderInvariant(invariant: InvariantResult): string {
   const table =
     samples.length === 0
       ? ""
-      : `<table class="diff"><thead><tr>${columns.map((column) => `<th>${escapeHtml(column)}</th>`).join("")}</tr></thead><tbody>${samples
+      : `<div class="table-scroll"><table class="diff"><thead><tr>${columns.map((column) => `<th scope="col">${escapeHtml(column)}</th>`).join("")}</tr></thead><tbody>${samples
           .map(
             (sample) =>
               `<tr>${columns.map((column) => `<td>${value(sample[column] ?? null)}</td>`).join("")}</tr>`,
           )
-          .join("")}</tbody></table>`;
+          .join("")}</tbody></table></div>`;
   const change =
     invariant.before === undefined
       ? ""
       : `<div class="change"><div><span>before</span><code>${escapeHtml(invariant.before)}</code></div><div><span>after</span><code>${escapeHtml(invariant.after ?? "")}</code></div></div>`;
-  return `<li><span class="pill ${invariant.status === "failed" || invariant.status === "error" ? "fail" : "skip"}">${escapeHtml(invariant.status)}</span> <strong>${escapeHtml(invariant.name)}</strong>${invariant.message === undefined ? "" : ` — ${escapeHtml(invariant.message)}`}${table}${change}</li>`;
+  return `<li><div class="invariant-head"><span class="pill ${invariant.status === "failed" || invariant.status === "error" ? "fail" : "skip"}">${escapeHtml(invariant.status)}</span> <strong>${escapeHtml(invariant.name)}</strong>${invariant.message === undefined ? "" : ` — ${escapeHtml(invariant.message)}`}</div>${table}${change}</li>`;
 }
 
 function renderCoverage(scenario: ScenarioReport): string {
@@ -375,51 +424,367 @@ export function escapeHtml(text: string): string {
     .replaceAll("'", "&#39;");
 }
 
-const LOGO = `<svg viewBox="0 0 24 24" width="22" height="22"><rect x="2" y="3" width="20" height="18" rx="4" fill="currentColor" opacity=".15"/><path d="M6 15h3l2-6 2 9 2-5h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+/** An interrupted commit rail: line, break, line. */
+const LOGO = `<svg viewBox="0 0 28 28" width="24" height="24"><path d="M2 14h8M18 14h8" fill="none" stroke="currentColor" stroke-width="2.2"/><path class="slash" d="M12 21l4-14" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>`;
+
+const PASS_ICON = `<svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></svg>`;
+const FAIL_ICON = `<svg viewBox="0 0 24 24" width="20" height="20"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></svg>`;
 
 const STYLES = `
-:root{--bg:#f7f8fa;--panel:#fff;--text:#16181d;--muted:#5d6472;--line:#e3e6eb;--accent:#4b5bdc;--pass:#178a50;--pass-bg:#e7f6ee;--fail:#c4322f;--fail-bg:#fdecea;--warn:#a86200;--warn-bg:#fff4e0;--skip:#8a909c;--code:#f0f2f5;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--panel:#171a21;--text:#e7e9ee;--muted:#9aa1ad;--line:#2a2f3a;--accent:#8e9bff;--pass:#4cc38a;--pass-bg:#13291f;--fail:#ff6b66;--fail-bg:#341716;--warn:#f0b35a;--warn-bg:#2f2412;--skip:#6b7280;--code:#222632}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86em}code{background:var(--code);padding:.1em .35em;border-radius:4px}pre{background:var(--code);padding:.7em .9em;border-radius:6px;overflow:auto;white-space:pre-wrap;margin:.4em 0}
-a{color:var(--accent)}main{max-width:1080px;margin:0 auto;padding:0 20px 48px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;max-width:1080px;margin:0 auto;padding:18px 20px}
-.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;letter-spacing:-.01em}.logo{color:var(--accent);display:flex}.meta{color:var(--muted);font-size:13px}
-.verdict{display:grid;grid-template-columns:auto 1fr auto;gap:20px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--pass);border-radius:12px;padding:22px 24px;margin:8px 0 18px}
-.verdict.fail{border-left-color:var(--fail)}.verdict h1{margin:0;font-size:24px;letter-spacing:-.02em}.verdict p{margin:.2em 0 0;color:var(--muted)}
-.verdict-mark{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:26px;font-weight:700;background:var(--pass-bg);color:var(--pass)}.verdict.fail .verdict-mark{background:var(--fail-bg);color:var(--fail)}
-.stats{display:flex;gap:22px;margin:0}.stats div{text-align:right}.stats dt{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.stats dd{margin:0;font-size:22px;font-weight:700}.stats small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
-.scenario-nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.scenario-chip{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--text);font-size:13px;text-decoration:none}.scenario-chip:hover{border-color:var(--accent)}.scenario-chip i{width:8px;height:8px;border-radius:50%;background:var(--skip)}.scenario-chip.pass i{background:var(--pass)}.scenario-chip.fail i{background:var(--fail)}.scenario-chip.error i{background:var(--warn)}
-.toolbar{display:flex;justify-content:flex-end;align-items:center;gap:16px;color:var(--muted);font-size:13px;margin-bottom:10px}.toggle-details{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:6px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}.toggle-details:hover{border-color:var(--accent)}
-.scenario{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin-bottom:18px}
-.scenario h2{margin:0;font-size:19px;display:flex;align-items:center;gap:10px}.file{color:var(--muted);font-size:13px;margin-top:2px}.description{margin:.6em 0 0}
-.pill{display:inline-block;font-size:12px;font-weight:600;padding:.12em .6em;border-radius:999px;text-transform:uppercase;letter-spacing:.03em}.pill.pass{background:var(--pass-bg);color:var(--pass)}.pill.fail,.pill.error{background:var(--fail-bg);color:var(--fail)}.pill.skip{background:var(--code);color:var(--muted)}
-.callout{border-radius:10px;padding:14px 16px;margin:16px 0}.callout.error{background:var(--fail-bg)}.callout.hints{background:var(--warn-bg)}.callout h3{margin:0 0 6px;font-size:15px}.callout h3 small{font-weight:400;color:var(--muted);margin-left:6px}
-.hint{margin-top:10px}.hint p{margin:.2em 0 0;color:var(--text)}.hint .trials a{font-family:ui-monospace,Menlo,monospace;font-size:12px;margin-right:6px}
-.timeline{margin:16px 0 6px}.timeline figcaption{font-size:13px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
-.timeline-body{display:flex;gap:10px;align-items:flex-start}.lanes{display:flex;flex-direction:column;padding-top:25px;font-size:12px;color:var(--muted);white-space:nowrap}.lanes span{height:30px;line-height:18px}
-.timeline svg{flex:1;min-width:0;height:auto}.tick{stroke:var(--line);stroke-dasharray:2 3}.tick-label{font-size:10px;fill:var(--muted);text-anchor:middle}.lane{stroke:var(--line);stroke-width:2}
-.mark{stroke:var(--panel);stroke-width:2}.mark.pass{fill:var(--pass)}.mark.fail{fill:var(--fail)}.mark.skipped{fill:var(--skip)}a:hover .mark{stroke:var(--text)}
-.legend{display:flex;gap:10px;align-items:center}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}.dot.pass{background:var(--pass)}.dot.fail{background:var(--fail)}.dot.skipped{background:var(--skip)}
-table{border-collapse:collapse;width:100%}.trials{margin-top:14px;font-size:14px}.trials th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--line);padding:6px 8px}
-.trials td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top}.num{text-align:right;font-variant-numeric:tabular-nums}.failure{color:var(--fail);font-size:13px;margin-top:2px}
-tr.details td{padding:0 8px 12px;border-bottom:1px solid var(--line)}tr.details summary{cursor:pointer;color:var(--muted);font-size:13px;padding:4px 0}
-.only-failing tr.passed,.only-failing .scenario.passed table.trials{display:none}.all-passed{display:none;color:var(--muted);font-size:14px;margin:14px 0 0}.only-failing .scenario.passed .all-passed{display:block}
-.trials td:first-child code{white-space:nowrap}.diff code{white-space:pre-wrap}
-h4{margin:14px 0 6px;font-size:14px}.diff{font-size:13px;margin:6px 0}.diff th{text-align:left;color:var(--muted);font-weight:600;padding:4px 8px;border-bottom:1px solid var(--line)}.diff td{padding:4px 8px;border-bottom:1px solid var(--line);vertical-align:top}.diff td.actual code{background:var(--fail-bg);color:var(--fail)}
-.null{color:var(--muted);font-style:italic;font-size:12px}.muted{color:var(--muted)}.invariants,.attempts,.facts{padding-left:20px;margin:4px 0}.invariants li,.attempts li{margin:6px 0}
-.change{display:grid;gap:4px;margin-top:6px}.change span{display:inline-block;width:52px;color:var(--muted);font-size:12px}
-.fault-trigger{margin:8px 0;font-size:13px;color:var(--muted)}.fault-trigger code{white-space:pre-wrap}
-.reproduce{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--code);border-radius:8px;padding:10px 12px;margin-top:16px}.reproduce span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.reproduce code{background:none;padding:0;flex:1;word-break:break-all}.reproduce.small{margin-top:10px}
-button.copy{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:6px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}button.copy:hover{border-color:var(--accent)}
-.coverage{margin-top:14px;font-size:14px}.coverage summary{cursor:pointer;color:var(--muted)}.columns{display:grid;grid-template-columns:1fr 1fr;gap:20px}.columns ul{padding-left:18px;margin:0}
-.notes{color:var(--muted);font-size:13px;margin:12px 0 0;padding-left:18px}footer{color:var(--muted);font-size:12px;margin-top:28px}
-@media (max-width:720px){.verdict{grid-template-columns:auto 1fr}.stats{grid-column:1/-1;justify-content:space-between}.columns{grid-template-columns:1fr}.lanes{display:none}}
-@media print{.toolbar,.scenario-nav,button.copy{display:none}.only-failing tr.passed{display:table-row}.only-failing .scenario.passed table.trials{display:table}.only-failing .scenario.passed .all-passed{display:none}details{display:block}}
+:root{
+  color-scheme:light dark;
+  --font-display:"Iowan Old Style","Charter","Bitstream Charter","Palatino Linotype",Palatino,Georgia,serif;
+  --font-body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --paper:#f4f1e8;--sheet:#faf8f1;--paper-2:#ebe7da;--paper-3:#e2ddce;
+  --ink:#191813;--ink-2:#4d4a40;--ink-3:#6b6658;
+  --rule:#d2ccbb;--rule-strong:#a8a18e;--grid:#e2ddcf;
+  --accent:#1b4b8a;--accent-hover:#123665;--accent-soft:#e4eaf3;
+  --pass:#1c6b45;--pass-soft:#e2efe6;--pass-line:#a8cdb8;
+  --fail:#b3261e;--fail-soft:#f7e3de;--fail-line:#e3b2aa;
+  --warn:#875800;--warn-soft:#f3ebd7;--warn-line:#dcc592;
+  --skip:#6f6a5c;--code-bg:#ebe7da;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#121310;--sheet:#171814;--paper-2:#1d1e19;--paper-3:#24251f;
+    --ink:#ebe7da;--ink-2:#bcb7a6;--ink-3:#958f7f;
+    --rule:#2e2f28;--rule-strong:#4b4c41;--grid:#272821;
+    --accent:#9dbcf5;--accent-hover:#c0d5fa;--accent-soft:#1c2635;
+    --pass:#74c99c;--pass-soft:#16271f;--pass-line:#2c533f;
+    --fail:#ff8474;--fail-soft:#311b18;--fail-line:#5d312b;
+    --warn:#e3b15a;--warn-soft:#2a2315;--warn-line:#504328;
+    --skip:#9a9484;--code-bg:#1f201a;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.58 var(--font-body);-webkit-font-smoothing:antialiased}
+::selection{background:var(--ink);color:var(--paper)}
+a{color:var(--accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+a:hover{color:var(--accent-hover);text-decoration-thickness:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code,pre{font-family:var(--font-mono)}
+code{background:var(--code-bg);padding:.08em .34em;border-radius:2px;font-size:.88em}
+pre{background:var(--paper-2);border:1px solid var(--rule);border-left:2px solid var(--rule-strong);padding:10px 12px;border-radius:0;overflow-x:auto;white-space:pre-wrap;word-break:break-word;margin:.5em 0;font-size:11.5px;line-height:1.55;color:var(--ink-2)}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--ink);color:var(--paper);padding:8px 12px;font:12px var(--font-mono);z-index:20}
+.skip-link:focus{left:12px;top:12px}
+.eyebrow{margin:0;font:600 10px/1.2 var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+
+/* Masthead */
+.masthead{border-bottom:1px solid var(--rule-strong);background:var(--sheet)}
+.masthead-inner{max-width:1240px;margin:0 auto;padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:18px 28px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px}
+.logo{display:flex;color:var(--ink)}
+.logo .slash{stroke:var(--fail)}
+.brand-name{font:700 20px/1 var(--font-display);letter-spacing:-.015em}
+.brand-doc{font:600 9.5px/1 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);border-left:1px solid var(--rule-strong);padding-left:9px;margin-left:2px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0}
+.meta div{display:flex;align-items:baseline;gap:6px}
+.meta dt{font:600 9px/1 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.meta dd{margin:0;font:11.5px/1.3 var(--font-mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.meta code{background:none;padding:0;font-size:inherit;color:var(--ink)}
+
+/* Frame and verdict */
+.frame{max-width:1240px;margin:0 auto;padding:0 28px 64px}
+.verdict{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px 40px;align-items:end;border-top:3px solid var(--pass);border-bottom:1px solid var(--rule-strong);padding:22px 0 24px;margin:28px 0 0}
+.verdict.fail{border-top-color:var(--fail)}
+.verdict.pass{border-top-color:var(--pass)}
+.verdict-main{min-width:0}
+.verdict.fail .eyebrow{color:var(--fail)}
+.verdict.pass .eyebrow{color:var(--pass)}
+.verdict-heading{display:flex;align-items:center;gap:13px;margin:7px 0 8px}
+.verdict-mark{display:grid;place-items:center;width:34px;height:34px;flex:none;border:1px solid var(--pass-line);background:var(--pass-soft);color:var(--pass)}
+.verdict.fail .verdict-mark{border-color:var(--fail-line);background:var(--fail-soft);color:var(--fail)}
+.verdict h1{margin:0;font:600 clamp(1.75rem,3.2vw,2.45rem)/1.05 var(--font-display);letter-spacing:-.022em}
+.verdict-summary{margin:0;color:var(--ink-2);font-size:14.5px;max-width:64ch}
+.stats{display:flex;flex-wrap:wrap;margin:0}
+.stats div{padding:0 18px;border-left:1px solid var(--rule)}
+.stats div:first-child{padding-left:0;border-left:0}
+.stats div:last-child{padding-right:0}
+.stats dt{font:600 9px/1.2 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
+.stats dd{margin:5px 0 0;font:700 21px/1 var(--font-mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stats small{display:block;margin-top:4px;font:400 10.5px/1.2 var(--font-body);color:var(--ink-3);letter-spacing:0}
+
+/* Layout and sidebar */
+.layout{display:grid;grid-template-columns:212px minmax(0,1fr);gap:44px;align-items:start;margin-top:28px}
+.side{position:sticky;top:22px;display:grid;gap:24px}
+.side-block{display:grid;gap:9px}
+.scenario-nav{counter-reset:scenario;display:grid;border-top:1px solid var(--rule);margin-top:1px}
+.scenario-chip{counter-increment:scenario;display:grid;grid-template-columns:2.4em 8px minmax(0,1fr);align-items:center;gap:7px;padding:7px 0;border-bottom:1px solid var(--rule);color:var(--ink);text-decoration:none;font-size:12px;line-height:1.32}
+.scenario-chip::before{content:counter(scenario,decimal-leading-zero);font:10px var(--font-mono);color:var(--ink-3)}
+.scenario-chip i{display:block;width:7px;height:7px;background:var(--skip)}
+.scenario-chip.pass i{background:var(--pass)}
+.scenario-chip.fail i{background:var(--fail)}
+.scenario-chip.error i{background:var(--warn)}
+.scenario-chip:hover{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.controls{border-top:1px solid var(--rule);padding-top:11px}
+.check{display:flex;align-items:flex-start;gap:7px;font-size:12px;line-height:1.35;color:var(--ink-2);cursor:pointer}
+.check input{margin:1px 0 0;width:13px;height:13px;accent-color:var(--accent);flex:none}
+.toggle-details{justify-self:start;margin-top:2px;border:1px solid var(--rule-strong);background:transparent;color:var(--ink);border-radius:2px;padding:6px 9px;font:600 9.5px/1 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.toggle-details:hover{border-color:var(--accent);color:var(--accent)}
+main{min-width:0}
+
+/* Scenario */
+.scenario{padding:30px 0 38px;border-top:1px solid var(--rule-strong);scroll-margin-top:16px}
+main > .scenario:first-child{border-top:2px solid var(--ink);margin-top:1px}
+.scenario-head{max-width:80ch}
+.scenario-kicker{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.scenario-index{font:600 10px/1 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.scenario h2{margin:0 0 7px;font:600 clamp(1.45rem,2.4vw,1.9rem)/1.12 var(--font-display);letter-spacing:-.018em;overflow-wrap:anywhere}
+.file{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0 0 8px;font:11px/1.5 var(--font-mono);color:var(--ink-3)}
+.file code{background:none;padding:0;color:var(--ink-2);font-size:inherit;overflow-wrap:anywhere}
+.sep{color:var(--rule-strong)}
+.description{margin:0;color:var(--ink-2);font-size:14px;max-width:68ch}
+
+/* Status pills: sharp, textual, never the only cue */
+.pill{display:inline-flex;align-items:center;gap:5px;font:600 9.5px/1 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;padding:4px 6px;border:1px solid currentColor;border-radius:2px;background:transparent;white-space:nowrap}
+.pill::before{content:"";width:5px;height:5px;background:currentColor;display:block}
+.pill.pass{color:var(--pass);border-color:var(--pass-line);background:var(--pass-soft)}
+.pill.fail,.pill.error{color:var(--fail);border-color:var(--fail-line);background:var(--fail-soft)}
+.pill.skip{color:var(--ink-3);border-color:var(--rule);background:var(--paper-2)}
+
+/* Callouts: hints are guidelines, errors are errors */
+.callout.hints{margin:20px 0 0;padding:2px 0 2px 16px;border-left:2px solid var(--warn);background:transparent;counter-reset:hint}
+.callout.hints h3{margin:0 0 4px;font:600 13.5px/1.3 var(--font-body);letter-spacing:-.005em}
+.callout.hints h3 small{display:block;margin-top:3px;font:400 10px/1.4 var(--font-mono);letter-spacing:.02em;color:var(--ink-3)}
+.hint{counter-increment:hint;position:relative;margin-top:12px;padding-left:25px}
+.hint::before{content:counter(hint,decimal-leading-zero);position:absolute;left:0;top:1px;font:600 9.5px/1.4 var(--font-mono);color:var(--warn)}
+.hint-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 9px}
+.hint strong{font-size:13.5px;font-weight:600}
+.hint .trials{display:inline-flex;flex-wrap:wrap;gap:2px 8px}
+.hint .trials a{font:11px var(--font-mono);text-decoration:none;border-bottom:1px dotted var(--accent)}
+.hint .trials a:hover{border-bottom-style:solid}
+.hint p{margin:4px 0 0;color:var(--ink-2);font-size:13px;line-height:1.55;max-width:74ch}
+
+/* Fault coverage matrix */
+.timeline{margin:22px 0 0;padding:13px 0 0;border-top:1px solid var(--rule)}
+.timeline-caption{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:10px;color:var(--ink-3);font-size:11.5px}
+.fig-title{font:600 9.5px/1.3 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2)}
+.fig-note{max-width:56ch}
+.legend{display:inline-flex;flex-wrap:wrap;gap:4px 11px;margin-left:auto}
+.legend-item{display:inline-flex;align-items:center;gap:4px;font:10px/1 var(--font-mono);color:var(--ink-3);white-space:nowrap}
+.legend-item svg{width:10px;height:10px}
+.legend-item.pass svg{fill:var(--pass)}
+.legend-item.fail svg{fill:var(--fail)}
+.legend-item.skipped svg{fill:var(--paper-3);stroke:var(--ink-3);stroke-width:1.2}
+.timeline-scroll{overflow-x:auto;padding:2px 0 4px}
+.timeline-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fault-matrix{display:grid;grid-template-columns:132px repeat(var(--commits),minmax(24px,1fr));grid-template-rows:20px repeat(5,29px);min-width:calc(132px + var(--commits) * 24px)}
+.axis-corner{border-bottom:1px solid var(--rule)}
+.axis-tick{display:flex;justify-content:center;align-items:flex-end;padding-bottom:4px;border-left:1px solid var(--grid);border-bottom:1px solid var(--rule);font:9.5px/1 var(--font-mono);color:var(--ink-3);font-variant-numeric:tabular-nums}
+.lane-label{display:flex;align-items:center;padding-right:10px;border-top:1px solid var(--rule);font:10.5px/1.2 var(--font-mono);color:var(--ink-2);white-space:nowrap}
+.axis-tick + .lane-label,.axis-corner + .lane-label{border-top:0}
+.cell{display:flex;align-items:center;justify-content:center;gap:2px;border-top:1px solid var(--rule);border-left:1px solid var(--grid)}
+.mark{display:grid;place-items:center;width:23px;height:23px;border-radius:2px;text-decoration:none}
+.mark svg{width:14px;height:14px;overflow:visible}
+.mark.pass svg{fill:var(--pass)}
+.mark.fail svg{fill:var(--fail)}
+.mark.skipped svg{fill:var(--paper-3);stroke:var(--ink-3);stroke-width:1.2}
+.mark:hover{background:var(--paper-2)}
+.mark:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* Trial ledger */
+.all-passed{display:none;margin:16px 0 0;font:11.5px/1.5 var(--font-mono);color:var(--ink-3)}
+body.only-failing .scenario.passed .all-passed{display:block}
+body.only-failing .scenario.passed .trials-wrap{display:none}
+.trials-wrap{margin-top:16px;overflow-x:auto}
+.trials{width:100%;border-collapse:collapse;font-size:13px}
+.trials th{text-align:left;padding:0 10px 7px;border-bottom:1px solid var(--rule-strong);font:600 9.5px/1.2 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
+.trials th:first-child,.trials td:first-child{padding-left:10px}
+.trials th:last-child,.trials td:last-child{padding-right:0}
+.trials th.num{text-align:right}
+.trials td{padding:10px 10px 11px;border-bottom:1px solid var(--rule);vertical-align:top}
+.trials td.num{text-align:right;font:11.5px/1.5 var(--font-mono);color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.trials td.result{white-space:nowrap}
+.trial td:first-child{border-left:2px solid transparent}
+.trial.failed td:first-child{border-left-color:var(--fail)}
+.trial td:first-child code{background:none;padding:0;font-size:11.5px;font-weight:600;color:var(--ink);white-space:nowrap}
+.trial.failed td:first-child code{color:var(--fail)}
+.failure{margin-top:3px;padding-left:8px;border-left:2px solid var(--fail);color:var(--fail);font-size:12px;line-height:1.45}
+body.only-failing tr.trial.passed,body.only-failing tr.details.passed{display:none}
+tr.details td{padding:0 0 15px 10px;border-bottom:1px solid var(--rule)}
+tr.details summary{cursor:pointer;padding:8px 0;font:600 9.5px/1.3 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+tr.details summary:hover{color:var(--accent)}
+tr.details details[open] summary{margin-bottom:6px;color:var(--ink-2)}
+tr.details details > *{max-width:960px}
+.trial.failed + tr.details td{border-bottom-color:var(--rule-strong)}
+
+/* Trial details */
+h4{margin:16px 0 6px;font:600 9.5px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
+.fault-trigger{margin:4px 0 0;font-size:12px;color:var(--ink-2)}
+.fault-trigger code{white-space:pre-wrap;word-break:break-word}
+.table-scroll{overflow-x:auto}
+.diff{width:100%;border-collapse:collapse;font-size:12px;margin:4px 0}
+.diff th{text-align:left;padding:4px 8px;border-bottom:1px solid var(--rule-strong);font:600 9px/1.3 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
+.diff td{padding:5px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+.diff td:first-child,.diff th:first-child{padding-left:0}
+.diff code{white-space:pre-wrap;word-break:break-word}
+.diff td.actual code{background:var(--fail-soft);color:var(--fail);box-shadow:inset 0 0 0 1px var(--fail-line)}
+.null{color:var(--ink-3);font:400 10px var(--font-mono);letter-spacing:.04em}
+.muted{color:var(--ink-3)}
+.invariants{list-style:none;padding:0;margin:4px 0 0;display:grid;gap:12px}
+.invariant-head{font-size:12.5px;line-height:1.5}
+.change{display:grid;gap:3px;margin-top:5px}
+.change div{display:grid;grid-template-columns:48px minmax(0,1fr);gap:7px;align-items:baseline}
+.change span{font:600 9px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.attempts{list-style:none;counter-reset:attempt;padding:0;margin:4px 0 0;display:grid;gap:10px}
+.attempts li{counter-increment:attempt;position:relative;padding-left:25px;font-size:12px;color:var(--ink-2)}
+.attempts li::before{content:counter(attempt);position:absolute;left:0;top:1px;display:grid;place-items:center;width:17px;height:17px;border:1px solid var(--rule);font:9.5px/1 var(--font-mono);color:var(--ink-3)}
+.attempts li pre{margin:7px 0 0}
+.facts{list-style:none;padding:0;margin:4px 0 0;display:grid;gap:5px}
+.facts li{padding-left:8px;border-left:2px solid var(--fail)}
+.facts code{background:none;padding:0;font-size:11.5px;white-space:pre-wrap;word-break:break-word}
+
+/* Reproduce and coverage */
+.reproduce{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin-top:18px;padding:9px 0;border-top:1px solid var(--rule-strong);border-bottom:1px solid var(--rule)}
+.reproduce > span{font:600 9px/1.3 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
+.reproduce code{flex:1;min-width:0;background:none;padding:0;font-size:11.5px;color:var(--ink);overflow-wrap:anywhere;word-break:break-word}
+.reproduce.small{margin-top:16px;border-bottom:0;padding-bottom:0}
+button.copy{flex:none;border:1px solid var(--rule-strong);background:transparent;color:var(--ink);border-radius:2px;padding:5px 9px;font:600 9.5px/1 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+button.copy:hover{border-color:var(--accent);color:var(--accent)}
+.coverage{margin-top:14px;padding-top:10px;border-top:1px solid var(--rule);font-size:12.5px}
+.coverage summary{cursor:pointer;font:11px/1.5 var(--font-mono);color:var(--ink-3)}
+.coverage summary:hover{color:var(--accent)}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:8px 28px;margin-top:10px}
+.columns h4{margin:0 0 5px}
+.columns ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.columns li{line-height:1.5}
+.columns code{font-size:11px}
+.notes{margin:14px 0 0;padding-left:16px;color:var(--ink-2);font-size:12.5px}
+.notes li{margin:3px 0}
+
+/* Error and footer */
+.callout.error{margin:20px 0 0;padding:13px 15px;border:1px solid var(--fail-line);border-left:3px solid var(--fail);background:var(--fail-soft)}
+.callout.error strong{display:block;font-size:13.5px;color:var(--fail)}
+.callout.error pre{margin:8px 0 5px;padding:0;border:0;background:transparent;color:var(--ink)}
+.callout.error small{font:10px/1.3 var(--font-mono);letter-spacing:.04em;color:var(--ink-3)}
+footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--rule-strong);color:var(--ink-3);font-size:11.5px}
+footer p{margin:0 0 4px}
+footer code{font-size:10.5px;background:var(--paper-2)}
+
+/* Responsive: the report stays a document, not a dashboard */
+@media (max-width:960px){
+  .masthead-inner{padding:12px 20px}
+  .frame{padding:0 20px 48px}
+  .verdict{grid-template-columns:1fr;gap:18px;align-items:start}
+  .stats div:first-child{padding-left:0}
+  .layout{grid-template-columns:1fr;gap:20px;margin-top:20px}
+  .side{position:static;gap:14px}
+  .scenario-nav{display:flex;flex-wrap:wrap;gap:0 16px;border-top:0}
+  .scenario-chip{border-bottom:0;padding:3px 0;grid-template-columns:2.2em 7px auto;gap:5px;font-size:11.5px}
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding-top:10px}
+  .controls .eyebrow{width:100%}
+  .toggle-details{margin-top:0}
+  .columns{grid-template-columns:1fr;gap:14px}
+}
+@media (max-width:760px){
+  .verdict-mark{width:30px;height:30px}
+  .stats{width:100%;gap:12px 0}
+  .stats div{padding:0 14px}
+  .stats dd{font-size:18px}
+  .trials-wrap{overflow:visible}
+  .trials,.trials tbody,.trials tr,.trials td{display:block;width:100%}
+  .trials thead{display:none}
+  .trials tr.trial{display:grid;grid-template-columns:1fr 1fr 1fr auto;grid-template-areas:"trial trial trial result" "what what what what" "attempts commits time .";gap:6px 10px;padding:12px 0 12px 10px;border-left:2px solid transparent;border-bottom:1px solid var(--rule)}
+  .trials tr.trial.failed{border-left-color:var(--fail)}
+  .trials tr.trial td{border:0;padding:0}
+  .trial td:first-child{border-left:0}
+  .trials td[data-label="Trial"]{grid-area:trial}
+  .trials td[data-label="What happened"]{grid-area:what;font-size:12.5px;color:var(--ink-2)}
+  .trials td[data-label="Attempts"]{grid-area:attempts}
+  .trials td[data-label="Commits"]{grid-area:commits}
+  .trials td[data-label="Time"]{grid-area:time}
+  .trials td[data-label="Result"]{grid-area:result;justify-self:end}
+  .trials td.num{text-align:left;font-size:10.5px;display:flex;gap:5px;align-items:baseline;white-space:normal}
+  .trials td.num::before{content:attr(data-label);font:600 8.5px/1.3 var(--font-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}
+  .trials tr.details{display:block}
+  .trials tr.details td{display:block;padding:0 0 14px 10px;border-bottom:1px solid var(--rule)}
+  .trial.failed + tr.details td{border-bottom-color:var(--rule-strong)}
+  body.only-failing tr.trial.passed,body.only-failing tr.details.passed{display:none}
+  .legend{margin-left:0;width:100%}
+  .reproduce{gap:6px 10px}
+  .reproduce > span{width:100%}
+}
+@media (prefers-reduced-motion:no-preference){
+  a,button,.mark{transition:color .12s ease,border-color .12s ease,background-color .12s ease}
+}
+@media print{
+  @page{margin:14mm}
+  body{background:#fff;color:#000;font-size:10.5pt;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .skip-link,.side,button.copy{display:none !important}
+  .masthead-inner,.frame{max-width:none;padding-left:0;padding-right:0}
+  .masthead{padding-top:0}
+  .layout{display:block}
+  .scenario{break-inside:auto}
+  .scenario-head,.timeline,.callout.hints,.verdict{break-inside:avoid}
+  body.only-failing tr.trial.passed,body.only-failing tr.details.passed{display:table-row !important}
+  body.only-failing .scenario.passed .all-passed{display:none !important}
+  body.only-failing .scenario.passed .trials-wrap{display:block !important}
+  .trials-wrap{overflow:visible}
+  .trials{display:table !important;width:100%}
+  .trials thead{display:table-header-group !important}
+  .trials tbody{display:table-row-group !important}
+  .trials tr.trial,.trials tr.details{display:table-row !important}
+  .trials td,.trials th{display:table-cell !important}
+  .trials td.num{text-align:right !important;display:table-cell !important}
+  .trials td.num::before{content:none !important}
+  .timeline{break-inside:avoid}
+  .timeline-scroll{overflow:visible}
+  .fault-matrix{grid-template-columns:110px repeat(var(--commits),minmax(0,1fr));min-width:0}
+  details:not([open]) > *:not(summary){display:revert !important}
+  a{color:#000;text-decoration:none}
+}
 `;
 
 const SCRIPT = `
-(function(){var box=document.getElementById("only-failing");function apply(){document.body.classList.toggle("only-failing",box.checked)}box.addEventListener("change",apply);apply();
-var toggle=document.getElementById("toggle-details");if(toggle){toggle.addEventListener("click",function(){var open=toggle.getAttribute("data-open")!=="true";document.querySelectorAll("details").forEach(function(d){d.open=open});toggle.setAttribute("data-open",String(open));toggle.textContent=open?"Collapse all":"Expand all"})}
-document.addEventListener("click",function(e){var b=e.target.closest("button.copy");if(!b)return;navigator.clipboard.writeText(b.getAttribute("data-copy")).then(function(){var t=b.textContent;b.textContent="Copied";setTimeout(function(){b.textContent=t},1200)})});})();
+(function(){
+  var box=document.getElementById("only-failing");
+  function apply(){document.body.classList.toggle("only-failing",!!(box&&box.checked))}
+  if(box){box.addEventListener("change",apply);apply()}
+  var toggle=document.getElementById("toggle-details");
+  if(toggle){toggle.addEventListener("click",function(){
+    var open=toggle.getAttribute("data-open")!=="true";
+    document.querySelectorAll("details").forEach(function(d){d.open=open});
+    toggle.setAttribute("data-open",String(open));
+    toggle.textContent=open?"Collapse all":"Expand all";
+  })}
+  function reveal(target){
+    if(!target){return}
+    if(box&&box.checked&&target.classList.contains("trial")&&target.classList.contains("passed")){box.checked=false;apply()}
+    var next=target.classList.contains("trial")?target.nextElementSibling:null;
+    if(next&&next.classList.contains("details")){
+      var d=next.querySelector("details");
+      if(d){d.open=true}
+    }
+  }
+  document.addEventListener("click",function(e){
+    var jump=e.target&&e.target.closest?e.target.closest('a[href^="#"]'):null;
+    if(jump){
+      var id=decodeURIComponent(jump.getAttribute("href").slice(1));
+      var target=document.getElementById(id);
+      if(target){reveal(target)}
+      return;
+    }
+    var b=e.target&&e.target.closest?e.target.closest("button.copy"):null;
+    if(!b){return}
+    var text=b.getAttribute("data-copy")||"";
+    var reset=function(){b.textContent=b.getAttribute("data-label")||"Copy"};
+    var done=function(){if(!b.getAttribute("data-label")){b.setAttribute("data-label",b.textContent)}b.textContent="Copied";setTimeout(reset,1400)};
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,function(){})}else{done()}
+  });
+  if(location.hash){
+    try{reveal(document.getElementById(decodeURIComponent(location.hash.slice(1))))}catch(err){}
+  }
+  window.addEventListener("beforeprint",function(){
+    document.querySelectorAll("details").forEach(function(d){
+      if(!d.open){d.open=true;d.setAttribute("data-print-opened","")}
+    });
+  });
+  window.addEventListener("afterprint",function(){
+    document.querySelectorAll("details[data-print-opened]").forEach(function(d){
+      d.open=false;d.removeAttribute("data-print-opened");
+    });
+  });
+})();
 `;

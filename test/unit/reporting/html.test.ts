@@ -125,6 +125,28 @@ describe("renderHtml", () => {
     expect(html).toContain('querySelectorAll("details")');
   });
 
+  it("places one mark per fault trial on the commit grid", () => {
+    const html = renderHtml(
+      report(
+        scenario({
+          trials: [
+            trial(),
+            divergedTrial(),
+            notReachedTrial("lock-timeout", 4),
+          ],
+        }),
+      ),
+    );
+
+    expect(html).toContain('class="fault-matrix" style="--commits:5"');
+    expect(html).toMatch(
+      /class="mark fail" href="#prices-crash@3" title="crash@3: failed" aria-label="crash@3: failed"/,
+    );
+    expect(html).toMatch(
+      /class="mark skipped" href="#prices-lock-timeout@4" title="lock-timeout@4: not reached" aria-label="lock-timeout@4: not reached"/,
+    );
+  });
+
   it("escapes every value that comes from scenarios, backfills and databases", () => {
     const difference = DIVERGED_PRODUCTS.difference;
     if (difference === undefined) {
