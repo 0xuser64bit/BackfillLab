@@ -160,7 +160,9 @@ concurrentWrites: {
 ```
 
 Adds a `concurrent` trial: while the backfill runs, workers execute the
-statements (picked by weight) until it finishes. The trial passes when the
+statements (picked by weight) until it finishes. The run seed fixes each
+worker's statement sequence and its session `random()` sequence, so only
+the interleaving with the backfill varies between runs. The trial passes when the
 backfill finishes, every invariant holds and the application's statements
 succeed: a statement that errors (for example a lock timeout while the
 backfill holds a lock) fails the trial with its SQLSTATE and message.

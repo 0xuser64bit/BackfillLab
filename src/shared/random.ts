@@ -10,6 +10,12 @@ export interface Random {
   integer(min: number, max: number): number;
   /** A new array with the same items in random order. */
   shuffle<T>(items: readonly T[]): T[];
+  /**
+   * A generator derived from this one, for an independent named stream.
+   * Derivation consumes one output of the parent, so call forks in a fixed
+   * order before concurrent work starts.
+   */
+  fork(label: string): Random;
 }
 
 /** Largest seed accepted on the command line. */
@@ -41,6 +47,9 @@ export function createRandom(seed: number, stream = ""): Random {
         shuffled[other] = item;
       }
       return shuffled;
+    },
+    fork(label) {
+      return createRandom(random.integer(0, MAX_SEED), label);
     },
   };
   return random;

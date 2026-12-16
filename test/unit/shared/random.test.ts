@@ -45,6 +45,25 @@ describe("createRandom", () => {
     expect(createRandom(1).shuffle(items)).toEqual(shuffled);
   });
 
+  it("forks independent, reproducible streams", () => {
+    const first = createRandom(42, "workload");
+    const second = createRandom(42, "workload");
+    const workerA = first.fork("worker:0");
+    const workerB = first.fork("worker:1");
+    const againA = second.fork("worker:0");
+    const againB = second.fork("worker:1");
+
+    expect(Array.from({ length: 5 }, () => workerA.next())).toEqual(
+      Array.from({ length: 5 }, () => againA.next()),
+    );
+    expect(Array.from({ length: 5 }, () => workerB.next())).toEqual(
+      Array.from({ length: 5 }, () => againB.next()),
+    );
+    expect(createRandom(42, "workload").fork("worker:0").next()).not.toBe(
+      createRandom(42, "workload").fork("worker:1").next(),
+    );
+  });
+
   it("can leave any item where it was, as an unbiased shuffle must", () => {
     // A biased shuffle (Sattolo's algorithm, an off-by-one in the swap
     // range) never leaves the first item in place.

@@ -36,8 +36,10 @@ const WORKLOAD_SESSION_SQL =
  * on its own connection, straight to the database (not through the fault
  * proxy, so its commits are not counted as the backfill's).
  *
- * Each session's `random()` is seeded from `random`, so the same seed picks
- * the same rows; only the timing between workers and the backfill varies.
+ * Every worker gets its own derived statement sequence and a seeded
+ * `random()` session, all fixed before it connects: the same seed runs the
+ * same statements on the same rows in every worker, and only the timing
+ * between workers and the backfill varies.
  */
 export async function startWorkload(options: {
   readonly settings: WorkloadSettings;
@@ -49,8 +51,8 @@ export async function startWorkload(options: {
     (sum, statement) => sum + statement.weight,
     0,
   );
-  const pick = (): string => {
-    let roll = random.next() * totalWeight;
+  const pick = (picks: Random): string => {
+    let roll = picks.next() * totalWeight;
     for (const statement of settings.statements) {
       roll -= statement.weight;
       if (roll < 0) {
@@ -112,12 +114,20 @@ export async function startWorkload(options: {
     throw failed.reason;
   }
 
+  // Fork the statement sequences before any worker starts, so the order in
+  // which connections or queries finish cannot change who runs what.
+  const pickers = clients.map((_, index) => random.fork(`worker:${index}`));
   const stopping = new AbortController();
-  const workers = clients.map(async (client) => {
+  const workers = clients.map(async (client, index) => {
+    const picks = pickers[index];
+    if (picks === undefined) {
+      await client.end().catch(ignore);
+      return;
+    }
     try {
       while (!stopping.signal.aborted) {
         try {
-          await client.query(pick());
+          await client.query(pick(picks));
           statements += 1;
         } catch (error) {
           failedStatements += 1;
