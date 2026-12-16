@@ -190,6 +190,7 @@ multiset of its other columns.
 | Field | Fails a trial when |
 | --- | --- |
 | `maxRowsPerCommit: 1000` | One transaction writes more rows than this. |
+| `maxTransactionDurationMs: 5000` | One transaction stays open longer than this, from its first message to commit. |
 | `forbidBlockingLocks: true` | The backfill takes a lock that blocks reads or writes of a table (for example `LOCK TABLE` or most `ALTER TABLE` forms). |
 
 ## Reading a result

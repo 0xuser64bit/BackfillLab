@@ -8,6 +8,7 @@ import {
 import type { Scenario } from "../scenario/scenario.ts";
 import { mapWithLimit } from "../shared/concurrency.ts";
 import { BackfillLabError, ExitCode } from "../shared/errors.ts";
+import { formatDuration, plural } from "../shared/format.ts";
 import { createRandom } from "../shared/random.ts";
 import { compareWithBaseline } from "../verification/compare.ts";
 import {
@@ -600,7 +601,7 @@ export function describeOutcome(
     case "not-started":
       return `could not be started: ${last?.result.spawnError ?? "unknown error"}`;
     case "timed-out":
-      return `timed out after ${formatDuration(timeoutMs)}${execution.attempts.length > 1 ? ` on attempt ${execution.attempts.length}` : ""}`;
+      return `timed out after ${formatTimeout(timeoutMs)}${execution.attempts.length > 1 ? ` on attempt ${execution.attempts.length}` : ""}`;
     case "interrupted":
       return "was interrupted";
     case "failed": {
@@ -615,7 +616,7 @@ export function describeOutcome(
   }
 }
 
-function formatDuration(ms: number): string {
+function formatTimeout(ms: number): string {
   return ms % 1000 === 0 ? `${ms / 1000}s` : `${ms}ms`;
 }
 
@@ -738,9 +739,10 @@ async function verifyExecution(input: {
   };
 }
 
-function checkLimits(
-  scenario: Scenario,
-  execution: BackfillExecution,
+/** Checks the scenario's limits against one execution's observed commits. */
+export function checkLimits(
+  scenario: Pick<Scenario, "limits">,
+  execution: Pick<BackfillExecution, "commits" | "statistics">,
 ): TrialFailure[] {
   const failures: TrialFailure[] = [];
   const limit = scenario.limits.maxRowsPerCommit;
@@ -759,6 +761,25 @@ function checkLimits(
       failures.push({
         check: "limit",
         message: `${over.length} ${over.length === 1 ? "commit" : "commits"} wrote more than ${limit} rows (largest: commit ${largest.index} with ${largest.rowsWritten} rows)`,
+      });
+    }
+  }
+  const durationLimit = scenario.limits.maxTransactionDurationMs;
+  if (durationLimit !== undefined) {
+    const over = execution.commits.filter(
+      (commit) => commit.durationMs > durationLimit,
+    );
+    const longest = over.reduce<(typeof over)[number] | undefined>(
+      (worst, commit) =>
+        worst === undefined || commit.durationMs > worst.durationMs
+          ? commit
+          : worst,
+      undefined,
+    );
+    if (longest !== undefined) {
+      failures.push({
+        check: "limit",
+        message: `${plural(over.length, "commit")} ran longer than ${formatDuration(durationLimit)} (longest: commit ${longest.index}, ${formatDuration(longest.durationMs)})`,
       });
     }
   }

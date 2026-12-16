@@ -45,7 +45,11 @@ function scenario(name: string, image: string): Scenario {
     rerun: false,
     concurrentWrites: undefined,
     compare: { ignoreTables: [], ignoreColumns: {} },
-    limits: { maxRowsPerCommit: undefined, forbidBlockingLocks: false },
+    limits: {
+      maxRowsPerCommit: undefined,
+      maxTransactionDurationMs: undefined,
+      forbidBlockingLocks: false,
+    },
     postgres: { image },
   };
 }

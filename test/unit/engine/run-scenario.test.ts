@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { BackfillExecution } from "../../../src/engine/execute.ts";
-import { describeOutcome } from "../../../src/engine/run-scenario.ts";
+import {
+  checkLimits,
+  describeOutcome,
+} from "../../../src/engine/run-scenario.ts";
 import type { CommandResult } from "../../../src/runner/process.ts";
+import type { Scenario } from "../../../src/scenario/scenario.ts";
 
 function execution(
   outcome: BackfillExecution["outcome"],
@@ -72,5 +76,73 @@ describe("describeOutcome", () => {
     expect(
       describeOutcome(execution("timed-out", [{ timedOut: true }]), 1500),
     ).toBe("timed out after 1500ms");
+  });
+});
+
+function limits(
+  overrides: Partial<Scenario["limits"]> = {},
+): Scenario["limits"] {
+  return {
+    maxRowsPerCommit: undefined,
+    maxTransactionDurationMs: undefined,
+    forbidBlockingLocks: false,
+    ...overrides,
+  };
+}
+
+function commitsWith(durations: readonly number[]) {
+  const base = execution("completed", [{ exitCode: 0 }]);
+  return {
+    ...base,
+    commits: durations.map((durationMs, index) => ({
+      index: index + 1,
+      attempt: 1,
+      atMs: 0,
+      explicit: false,
+      writeStatements: 1,
+      rowsWritten: 1,
+      durationMs,
+      trigger: "UPDATE t SET a = 1",
+      firstWrite: "UPDATE t SET a = 1",
+    })),
+  };
+}
+
+describe("checkLimits", () => {
+  it("fails commits that ran longer than maxTransactionDurationMs", () => {
+    expect(
+      checkLimits(
+        { limits: limits({ maxTransactionDurationMs: 100 }) },
+        commitsWith([10, 120, 80]),
+      ),
+    ).toEqual([
+      {
+        check: "limit",
+        message: "1 commit ran longer than 100ms (longest: commit 2, 120ms)",
+      },
+    ]);
+  });
+
+  it("reports the longest commit and formats longer limits in seconds", () => {
+    expect(
+      checkLimits(
+        { limits: limits({ maxTransactionDurationMs: 1_000 }) },
+        commitsWith([1_500, 200, 2_000]),
+      ),
+    ).toEqual([
+      {
+        check: "limit",
+        message: "2 commits ran longer than 1.0s (longest: commit 3, 2.0s)",
+      },
+    ]);
+  });
+
+  it("stays quiet when every transaction is within the limit", () => {
+    expect(
+      checkLimits(
+        { limits: limits({ maxTransactionDurationMs: 100 }) },
+        commitsWith([100, 50]),
+      ),
+    ).toEqual([]);
   });
 });

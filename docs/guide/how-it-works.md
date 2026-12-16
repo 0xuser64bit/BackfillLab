@@ -53,7 +53,8 @@ scenario ─► disposable PostgreSQL ─► template (schema + seed, frozen)
    run's, table by table: row counts and digests first, then the differing
    rows themselves, each classified as missing, extra, changed differently,
    or not applied (still holding its original value). Invariants run in a
-   read-only transaction. Limits check rows per commit and blocking locks
+   read-only transaction. Limits check rows per commit, transaction duration
+   and blocking locks
    ([ADR 0008](../architecture/decisions/0008-deterministic-verification-is-authoritative.md),
    [ADR 0014](../architecture/decisions/0014-differential-verification-with-calibration.md)).
 6. **Report.** One report model, rendered for the terminal, JSON, HTML,

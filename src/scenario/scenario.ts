@@ -67,6 +67,7 @@ export interface Scenario {
   };
   readonly limits: {
     readonly maxRowsPerCommit: number | undefined;
+    readonly maxTransactionDurationMs: number | undefined;
     readonly forbidBlockingLocks: boolean;
   };
   readonly postgres: { readonly image: string };

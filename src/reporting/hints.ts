@@ -136,5 +136,16 @@ export function hintsFor(result: ScenarioResult): Hint[] {
     "It blocks the application",
     "The backfill took locks that block reads or writes on whole tables. Use CREATE INDEX CONCURRENTLY, add constraints as NOT VALID and VALIDATE them separately, and keep schema changes out of the backfill.",
   );
+  add(
+    failed.filter((trial) =>
+      trial.failures.some(
+        (failure) =>
+          failure.check === "limit" &&
+          failure.message.includes("ran longer than"),
+      ),
+    ),
+    "Transactions stay open too long",
+    "A long transaction holds its row locks for its whole duration, blocking application writes and lagging replicas. Keep each batch small and do slow work outside the transaction; set statement_timeout and lock_timeout in the backfill.",
+  );
   return hints;
 }

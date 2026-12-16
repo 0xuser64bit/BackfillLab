@@ -146,6 +146,8 @@ export interface ScenarioDefinition {
   readonly limits?: {
     /** Most rows one transaction may write. */
     readonly maxRowsPerCommit?: number;
+    /** Longest one transaction may stay open, from its first message to commit. */
+    readonly maxTransactionDurationMs?: number;
     /** Fail when the backfill takes table locks that block reads or writes. */
     readonly forbidBlockingLocks?: boolean;
   };

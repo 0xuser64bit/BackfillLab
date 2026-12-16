@@ -156,6 +156,18 @@ describe("hintsFor", () => {
         ],
       }),
     ],
+    [
+      "Transactions stay open too long",
+      trial({
+        passed: false,
+        failures: [
+          {
+            check: "limit",
+            message: "1 commit ran longer than 25ms (longest: commit 2, 80ms)",
+          },
+        ],
+      }),
+    ],
   ])("suggests only “%s”", (title, failing) => {
     expect(titles([failing])).toEqual([title]);
   });

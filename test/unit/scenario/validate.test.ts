@@ -63,7 +63,11 @@ describe("validateScenario", () => {
       rerun: true,
       concurrentWrites: undefined,
       compare: { ignoreTables: [], ignoreColumns: {} },
-      limits: { maxRowsPerCommit: undefined, forbidBlockingLocks: false },
+      limits: {
+        maxRowsPerCommit: undefined,
+        maxTransactionDurationMs: undefined,
+        forbidBlockingLocks: false,
+      },
       postgres: { image: DEFAULT_POSTGRES_IMAGE },
     });
   });
@@ -112,7 +116,11 @@ describe("validateScenario", () => {
           ignoreTables: ["audit_log", "ops.jobs"],
           ignoreColumns: { t: ["updated_at"] },
         },
-        limits: { maxRowsPerCommit: 1_000, forbidBlockingLocks: true },
+        limits: {
+          maxRowsPerCommit: 1_000,
+          maxTransactionDurationMs: 5_000,
+          forbidBlockingLocks: true,
+        },
         postgres: { image: "postgres:17-alpine" },
       },
       file,
@@ -155,6 +163,7 @@ describe("validateScenario", () => {
     });
     expect(scenario.limits).toEqual({
       maxRowsPerCommit: 1_000,
+      maxTransactionDurationMs: 5_000,
       forbidBlockingLocks: true,
     });
   });
@@ -169,6 +178,7 @@ describe("validateScenario", () => {
       ],
       faults: { kinds: ["meteor"], trials: 1.5 },
       concurrentWrites: { statements: [] },
+      limits: { maxTransactionDurationMs: 0 },
     });
 
     expect(message).toContain(`Invalid scenario ${file}:`);
@@ -198,6 +208,9 @@ describe("validateScenario", () => {
     );
     expect(message).toContain(
       "concurrentWrites.statements: must be a non-empty list of SQL statements",
+    );
+    expect(message).toContain(
+      "limits.maxTransactionDurationMs: must be a whole number from 1 to 86400000",
     );
   });
 

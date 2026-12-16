@@ -691,6 +691,7 @@ function compare(context: Context, value: unknown): Scenario["compare"] {
 function limits(context: Context, value: unknown): Scenario["limits"] {
   const settings = optionalObject(context, "limits", value, [
     "maxRowsPerCommit",
+    "maxTransactionDurationMs",
     "forbidBlockingLocks",
   ]);
   return {
@@ -700,6 +701,13 @@ function limits(context: Context, value: unknown): Scenario["limits"] {
       settings?.["maxRowsPerCommit"],
       1,
       Number.MAX_SAFE_INTEGER,
+    ),
+    maxTransactionDurationMs: optionalInteger(
+      context,
+      "limits.maxTransactionDurationMs",
+      settings?.["maxTransactionDurationMs"],
+      1,
+      86_400_000,
     ),
     forbidBlockingLocks:
       optionalBoolean(

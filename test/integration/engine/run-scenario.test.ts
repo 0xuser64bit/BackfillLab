@@ -64,7 +64,11 @@ function scenario(overrides: Partial<Scenario> = {}): Scenario {
     rerun: true,
     concurrentWrites: undefined,
     compare: { ignoreTables: [], ignoreColumns: {} },
-    limits: { maxRowsPerCommit: undefined, forbidBlockingLocks: false },
+    limits: {
+      maxRowsPerCommit: undefined,
+      maxTransactionDurationMs: undefined,
+      forbidBlockingLocks: false,
+    },
     postgres: { image: "unused" },
     ...overrides,
   };
@@ -731,7 +735,11 @@ describe("runScenario", () => {
         faults: { ...scenario().faults, trials: 0 },
         rerun: false,
         backfill: backfill({ ALTER: "1" }),
-        limits: { maxRowsPerCommit: 5, forbidBlockingLocks: true },
+        limits: {
+          maxRowsPerCommit: 5,
+          maxTransactionDurationMs: undefined,
+          forbidBlockingLocks: true,
+        },
       }),
     );
 
@@ -748,6 +756,37 @@ describe("runScenario", () => {
           "took locks that block application reads or writes: ALTER TABLE",
       },
     ]);
+  });
+
+  it("fails a backfill whose transaction stays open longer than maxTransactionDurationMs", async () => {
+    const result = await run(
+      scenario({
+        faults: { ...scenario().faults, trials: 0 },
+        rerun: false,
+        schema: [{ kind: "sql", sql: "SELECT 1", source: "inline SQL" }],
+        seed: [],
+        invariants: [],
+        limits: {
+          maxRowsPerCommit: undefined,
+          maxTransactionDurationMs: 1,
+          forbidBlockingLocks: false,
+        },
+        backfill: backfill({}, [
+          execPath,
+          "--input-type=module",
+          "--eval",
+          "import pg from 'pg'; import { setTimeout as sleep } from 'node:timers/promises'; const client = new pg.Client({ connectionString: process.env.DATABASE_URL }); await client.connect(); await client.query('CREATE TABLE t (id int)'); await client.query('BEGIN'); await client.query('INSERT INTO t VALUES (1)'); await sleep(50); await client.query('COMMIT'); await client.end();",
+        ]),
+      }),
+    );
+
+    expect(result.trials[0]?.passed).toBe(false);
+    expect(result.trials[0]?.failures).toContainEqual({
+      check: "limit",
+      message: expect.stringMatching(
+        /^\d+ commits? ran longer than 1ms \(longest: commit \d+, \d+ms\)$/,
+      ),
+    });
   });
 
   it("allows blocking locks unless the scenario forbids them", async () => {
