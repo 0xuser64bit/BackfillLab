@@ -117,6 +117,19 @@ export function hintsFor(result: ScenarioResult): Hint[] {
     "With application traffic running, the result breaks an invariant. Reading rows, computing new values in the application and writing them back loses updates made in between: compute the value in the UPDATE itself, or lock the rows (SELECT ... FOR UPDATE) for the read-modify-write.",
   );
   add(
+    failed.filter(
+      (trial) =>
+        trial.kind === "concurrent" &&
+        trial.failures.some(
+          (failure) =>
+            failure.check === "execution" &&
+            failure.message.startsWith("the application workload had"),
+        ),
+    ),
+    "Application statements failed during the backfill",
+    "While application traffic ran, statements failed. Lock timeouts, deadlocks and serialization failures mean the backfill holds locks too long or in an inconsistent order; constraint errors mean it conflicts with the shape the application writes. Keep batches small, set lock_timeout, and have the application write the same shape as the backfill.",
+  );
+  add(
     failed.filter((trial) =>
       trial.failures.some(
         (failure) =>

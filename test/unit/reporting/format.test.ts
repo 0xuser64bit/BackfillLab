@@ -86,7 +86,22 @@ describe("describeTrial", () => {
         kind: "concurrent",
         observations: {
           ...trial().observations,
-          workload: { statements: 120, errors: [] },
+          workload: { statements: 120, failedStatements: 0, errors: [] },
+        },
+      }),
+    ],
+    [
+      "with application writes: 120 statements ran alongside, 3 statements failed",
+      trial({
+        id: "concurrent",
+        kind: "concurrent",
+        observations: {
+          ...trial().observations,
+          workload: {
+            statements: 120,
+            failedStatements: 3,
+            errors: [{ code: "55P03", message: "lock timeout", count: 3 }],
+          },
         },
       }),
     ],

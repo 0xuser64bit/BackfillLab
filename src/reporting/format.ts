@@ -24,7 +24,8 @@ export function describeTrial(trial: TrialReport): string {
       return `second run on the finished result: ${plural(trial.execution.commits, "commit")}`;
     case "concurrent": {
       const statements = trial.observations.workload?.statements ?? 0;
-      return `with application writes: ${plural(statements, "statement")} ran alongside`;
+      const failed = trial.observations.workload?.failedStatements ?? 0;
+      return `with application writes: ${plural(statements, "statement")} ran alongside${failed > 0 ? `, ${plural(failed, "statement")} failed` : ""}`;
     }
     case "fault": {
       const fault = trial.fault;

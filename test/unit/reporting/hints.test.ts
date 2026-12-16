@@ -168,6 +168,21 @@ describe("hintsFor", () => {
         ],
       }),
     ],
+    [
+      "Application statements failed during the backfill",
+      trial({
+        id: "concurrent",
+        kind: "concurrent",
+        passed: false,
+        failures: [
+          {
+            check: "execution",
+            message:
+              "the application workload had 2 failed statements while the backfill ran (first: 55P03: canceling statement due to lock timeout)",
+          },
+        ],
+      }),
+    ],
   ])("suggests only “%s”", (title, failing) => {
     expect(titles([failing])).toEqual([title]);
   });

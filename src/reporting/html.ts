@@ -269,6 +269,9 @@ function renderTrialDetails(trial: TrialReport): string {
     ...observations.errors.map(
       (error) => `${error.count}× ${error.code}: ${error.message}`,
     ),
+    ...(observations.workload?.errors ?? []).map(
+      (error) => `application: ${error.count}× ${error.code}: ${error.message}`,
+    ),
     ...observations.blockingLocks.map((lock) => `blocking lock: ${lock.sql}`),
   ];
   if (facts.length > 0 && !trial.passed) {

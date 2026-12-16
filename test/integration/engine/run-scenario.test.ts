@@ -706,6 +706,36 @@ describe("runScenario", () => {
     ]);
   });
 
+  it("fails a concurrent trial when an application statement errors", async () => {
+    const result = await run(
+      scenario({
+        faults: { ...scenario().faults, trials: 0 },
+        rerun: false,
+        concurrentWrites: {
+          // The first execution creates the table; later ones fail on it.
+          statements: [{ sql: "CREATE TABLE app_writes (id int)", weight: 1 }],
+          workers: 1,
+          pauseMs: 0,
+        },
+      }),
+    );
+
+    const concurrent = result.trials.find((trial) => trial.id === "concurrent");
+    expect(concurrent?.passed).toBe(false);
+    expect(concurrent?.observations.workload?.statements).toBeGreaterThan(0);
+    expect(concurrent?.observations.workload?.failedStatements).toBeGreaterThan(
+      0,
+    );
+    expect(concurrent?.failures).toEqual([
+      {
+        check: "execution",
+        message: expect.stringMatching(
+          /^the application workload had \d+ failed statements? while the backfill ran \(first: 42P07: relation "app_writes" already exists\)$/,
+        ),
+      },
+    ]);
+  });
+
   it("fails a concurrent trial whose workload never completes a statement", async () => {
     const result = await run(
       scenario({

@@ -4,7 +4,10 @@ import type { WorkloadSettings } from "../scenario/scenario.ts";
 import type { Random } from "../shared/random.ts";
 
 export interface WorkloadStatistics {
+  /** Statements that completed successfully. */
   readonly statements: number;
+  /** Statements that failed, including errors beyond the distinct list cap. */
+  readonly failedStatements: number;
   /** Failed statements by SQLSTATE and message, at most 20 distinct entries. */
   readonly errors: readonly {
     readonly code: string;
@@ -58,6 +61,7 @@ export async function startWorkload(options: {
   };
 
   let statements = 0;
+  let failedStatements = 0;
   const errors = new Map<
     string,
     { code: string; message: string; count: number }
@@ -116,6 +120,7 @@ export async function startWorkload(options: {
           await client.query(pick());
           statements += 1;
         } catch (error) {
+          failedStatements += 1;
           record(error);
           // Without a SQLSTATE the connection itself is broken.
           if ((error as { code?: unknown }).code === undefined) {
@@ -137,7 +142,11 @@ export async function startWorkload(options: {
     async stop() {
       stopping.abort();
       await Promise.all(workers);
-      return { statements, errors: [...errors.values()] };
+      return {
+        statements,
+        failedStatements,
+        errors: [...errors.values()],
+      };
     },
   };
 }

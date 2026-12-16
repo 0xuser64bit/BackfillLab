@@ -161,10 +161,14 @@ concurrentWrites: {
 
 Adds a `concurrent` trial: while the backfill runs, workers execute the
 statements (picked by weight) until it finishes. The trial passes when the
-backfill finishes and every invariant holds. Its final state is not
-compared with the clean run, because the application changed data. Write
-the statements as the application would during the migration (for example
-writing both the old and the new column).
+backfill finishes, every invariant holds and the application's statements
+succeed: a statement that errors (for example a lock timeout while the
+backfill holds a lock) fails the trial with its SQLSTATE and message.
+Workload sessions set `lock_timeout = '10s'` and `statement_timeout = '30s'`
+so blocked application traffic fails instead of stalling the run. Its final
+state is not compared with the clean run, because the application changed
+data. Write the statements as the application would during the migration
+(for example writing both the old and the new column).
 
 ## `compare`
 

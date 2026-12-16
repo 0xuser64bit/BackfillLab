@@ -681,12 +681,19 @@ async function verifyExecution(input: {
   }
 
   failures.push(...checkLimits(scenario, execution));
-  if (input.workload !== undefined && input.workload.statements === 0) {
+  if (input.workload !== undefined) {
     const first = input.workload.errors[0];
-    failures.push({
-      check: "execution",
-      message: `the application workload never completed a statement${first === undefined ? "" : ` (${first.code}: ${first.message})`}, so nothing ran concurrently`,
-    });
+    if (input.workload.statements === 0) {
+      failures.push({
+        check: "execution",
+        message: `the application workload never completed a statement${first === undefined ? "" : ` (${first.code}: ${first.message})`}, so nothing ran concurrently`,
+      });
+    } else if (input.workload.failedStatements > 0) {
+      failures.push({
+        check: "execution",
+        message: `the application workload had ${plural(input.workload.failedStatements, "failed statement")} while the backfill ran${first === undefined ? "" : ` (first: ${first.code}: ${first.message})`}`,
+      });
+    }
   }
 
   const statistics = execution.statistics;
