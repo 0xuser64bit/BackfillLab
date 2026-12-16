@@ -567,6 +567,14 @@ describe("runScenario", () => {
     expect(await leftovers()).toEqual(NOTHING_LEFT);
   });
 
+  it("runs a trial named twice only once", async () => {
+    const result = await run(scenario(), {
+      only: ["rerun", "rerun", "clean"],
+    });
+
+    expect(result.trials.map((trial) => trial.id)).toEqual(["clean", "rerun"]);
+  });
+
   it("plans every fault kind at every commit when exhaustive", async () => {
     const result = await run(scenario({ rerun: false }), { exhaustive: true });
 

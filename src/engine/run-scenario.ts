@@ -562,7 +562,7 @@ function selectTrials(
   }
 
   const selected: PlannedTrial[] = [];
-  for (const id of options.only) {
+  for (const id of new Set(options.only)) {
     if (id === "clean") {
       continue;
     }
