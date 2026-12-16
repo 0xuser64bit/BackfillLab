@@ -261,6 +261,54 @@ describe("buildReport", () => {
   });
 });
 
+describe("fault triggers", () => {
+  it("normalizes and shortens a very long trigger statement in reports", () => {
+    const built = report(
+      scenario({
+        trials: [
+          trial(),
+          faultTrial("statement-timeout", 2, {
+            fault: {
+              kind: "statement-timeout",
+              commit: 2,
+              struck: true,
+              atMs: 40,
+              trigger: `UPDATE products\n  SET note = '${"x".repeat(300)}'`,
+            },
+          }),
+        ],
+      }),
+    );
+
+    const trigger = built.scenarios[0]?.trials[1]?.fault?.trigger;
+    expect(trigger).toMatch(/^UPDATE products SET note = 'x+…$/);
+    expect(trigger).toHaveLength(200);
+  });
+
+  it("leaves a short trigger intact", () => {
+    const built = report(
+      scenario({
+        trials: [
+          trial(),
+          faultTrial("crash", 2, {
+            fault: {
+              kind: "crash",
+              commit: 2,
+              struck: true,
+              atMs: 40,
+              trigger: "INSERT INTO marks VALUES (2)",
+            },
+          }),
+        ],
+      }),
+    );
+
+    expect(built.scenarios[0]?.trials[1]?.fault?.trigger).toBe(
+      "INSERT INTO marks VALUES (2)",
+    );
+  });
+});
+
 describe("displayPath", () => {
   it("shows paths inside the directory relative to it, others in full", () => {
     expect(displayPath("/work", "/work/a/b.scenario.ts")).toBe(

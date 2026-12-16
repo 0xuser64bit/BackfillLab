@@ -714,6 +714,9 @@ async function verifyExecution(input: {
             ...(execution.strike === undefined
               ? {}
               : { atMs: execution.strike.atMs }),
+            ...(execution.strike?.trigger === undefined
+              ? {}
+              : { trigger: execution.strike.trigger }),
           },
         }),
     passed: failures.length === 0,

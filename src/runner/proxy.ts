@@ -43,6 +43,8 @@ export interface FaultStrike {
   readonly kind: FaultKind;
   readonly commit: number;
   readonly atMs: number;
+  /** Normalized SQL of the statement the fault targeted, when it had one. */
+  readonly trigger?: string;
 }
 
 export interface ObservedError {
@@ -159,7 +161,12 @@ export async function startFaultProxy(
 
   const fire = (fault: ProxyFault) => {
     armed = undefined;
-    strike = { kind: fault.kind, commit: fault.commit, atMs: elapsed() };
+    strike = {
+      kind: fault.kind,
+      commit: fault.commit,
+      atMs: elapsed(),
+      ...(fault.trigger === undefined ? {} : { trigger: fault.trigger }),
+    };
     try {
       if (fault.kind === "crash") {
         // Nothing else may reach the server before the process is dead.

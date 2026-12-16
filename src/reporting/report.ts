@@ -129,6 +129,22 @@ export interface ReportInput {
 
 /** Output kept per stream and attempt in reports. */
 const OUTPUT_TAIL = 4_000;
+/** Longest fault trigger shown in reports; SQL can be arbitrarily long. */
+const TRIGGER_SHOWN = 200;
+
+function reportFault(
+  fault: NonNullable<TrialResult["fault"]>,
+): TrialReport["fault"] {
+  if (fault.trigger === undefined) {
+    return fault;
+  }
+  const normalized = fault.trigger.replace(/\s+/g, " ").trim();
+  const trigger =
+    normalized.length > TRIGGER_SHOWN
+      ? `${normalized.slice(0, TRIGGER_SHOWN - 1)}…`
+      : normalized;
+  return { ...fault, trigger };
+}
 
 export function buildReport(input: ReportInput): RunReport {
   const scenarios = input.results.map((result) =>
@@ -190,7 +206,7 @@ function scenarioReport(
     trials: result.trials.map((trial) => ({
       id: trial.id,
       kind: trial.kind,
-      ...(trial.fault === undefined ? {} : { fault: trial.fault }),
+      ...(trial.fault === undefined ? {} : { fault: reportFault(trial.fault) }),
       status: trialStatus(trial),
       passed: trial.passed,
       failures: trial.failures,

@@ -235,6 +235,11 @@ function renderTrial(scenario: ScenarioReport, trial: TrialReport): string {
 
 function renderTrialDetails(trial: TrialReport): string {
   const parts: string[] = [];
+  if (trial.fault?.trigger !== undefined) {
+    parts.push(
+      `<p class="fault-trigger">Fault struck on <code>${escapeHtml(trial.fault.trigger)}</code></p>`,
+    );
+  }
   for (const table of trial.state?.tables ?? []) {
     parts.push(`<h4>${escapeHtml(describeTable(table))}</h4>`);
     const samples = table.difference?.samples ?? [];
@@ -404,6 +409,7 @@ tr.details td{padding:0 8px 12px;border-bottom:1px solid var(--line)}tr.details 
 h4{margin:14px 0 6px;font-size:14px}.diff{font-size:13px;margin:6px 0}.diff th{text-align:left;color:var(--muted);font-weight:600;padding:4px 8px;border-bottom:1px solid var(--line)}.diff td{padding:4px 8px;border-bottom:1px solid var(--line);vertical-align:top}.diff td.actual code{background:var(--fail-bg);color:var(--fail)}
 .null{color:var(--muted);font-style:italic;font-size:12px}.muted{color:var(--muted)}.invariants,.attempts,.facts{padding-left:20px;margin:4px 0}.invariants li,.attempts li{margin:6px 0}
 .change{display:grid;gap:4px;margin-top:6px}.change span{display:inline-block;width:52px;color:var(--muted);font-size:12px}
+.fault-trigger{margin:8px 0;font-size:13px;color:var(--muted)}.fault-trigger code{white-space:pre-wrap}
 .reproduce{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--code);border-radius:8px;padding:10px 12px;margin-top:16px}.reproduce span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.reproduce code{background:none;padding:0;flex:1;word-break:break-all}.reproduce.small{margin-top:10px}
 button.copy{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:6px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}button.copy:hover{border-color:var(--accent)}
 .coverage{margin-top:14px;font-size:14px}.coverage summary{cursor:pointer;color:var(--muted)}.columns{display:grid;grid-template-columns:1fr 1fr;gap:20px}.columns ul{padding-left:18px;margin:0}

@@ -189,6 +189,33 @@ describe("renderTerminal", () => {
     );
   });
 
+  it("shows the statement a fault struck on in failing trial details", () => {
+    const timedOut = faultTrial("statement-timeout", 2, {
+      passed: false,
+      failures: [{ check: "state", message: "differs" }],
+      fault: {
+        kind: "statement-timeout",
+        commit: 2,
+        struck: true,
+        atMs: 40,
+        trigger: "UPDATE products SET price = price * 100 WHERE id = ANY($1)",
+      },
+    });
+
+    const text = renderTerminal(
+      report(scenario({ trials: [trial(), timedOut] })),
+      plain,
+    );
+
+    expect(text).toContain(
+      [
+        "  statement-timeout@2",
+        "    fault struck on:",
+        "      UPDATE products SET price = price * 100 WHERE id = ANY($1)",
+      ].join("\n"),
+    );
+  });
+
   it("shows observed server and application errors and invariant errors", () => {
     const failed = trial({
       id: "concurrent",

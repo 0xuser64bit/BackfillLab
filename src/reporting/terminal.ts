@@ -185,11 +185,20 @@ function renderDetails(trial: TrialReport, style: Styler): string[] {
     differing.length === 0 &&
     failedInvariants.length === 0 &&
     !failedRun &&
-    observed.length === 0
+    observed.length === 0 &&
+    trial.fault?.trigger === undefined
   ) {
     return lines;
   }
   lines.push("", `  ${style.bold(trial.id)}`);
+  if (trial.fault?.trigger !== undefined) {
+    lines.push(
+      "    fault struck on:",
+      ...wrap(trial.fault.trigger, 70).map((line) =>
+        style.dim(`      ${line}`),
+      ),
+    );
+  }
   for (const table of differing) {
     lines.push(`    ${describeTable(table)}`);
     for (const sample of (table.difference?.samples ?? []).slice(

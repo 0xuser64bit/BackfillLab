@@ -356,6 +356,7 @@ describe("runScenario", () => {
           }),
         ]),
       );
+      expect(trial?.fault?.trigger, kind).toContain("UPDATE products");
     }
   });
 

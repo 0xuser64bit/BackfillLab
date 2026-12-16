@@ -55,6 +55,34 @@ describe("renderHtml", () => {
     expect(html).toContain('<span class="pill skip">not reached</span>');
   });
 
+  it("shows and escapes the statement a fault struck on", () => {
+    const html = renderHtml(
+      report(
+        scenario({
+          trials: [
+            trial(),
+            faultTrial("statement-timeout", 2, {
+              passed: false,
+              failures: [{ check: "state", message: "differs" }],
+              fault: {
+                kind: "statement-timeout",
+                commit: 2,
+                struck: true,
+                atMs: 40,
+                trigger: `UPDATE t SET a = ${field(1)}`,
+              },
+            }),
+          ],
+        }),
+      ),
+    );
+
+    expect(html).toContain(
+      `<p class="fault-trigger">Fault struck on <code>UPDATE t SET a = ${escapedField(1)}</code></p>`,
+    );
+    expect(html).not.toMatch(/<b data-x/);
+  });
+
   it("shows why a scenario could not be tested", () => {
     const html = renderHtml(report(erroredScenario()));
 

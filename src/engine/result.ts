@@ -25,6 +25,8 @@ export interface TrialResult {
     /** False when the backfill made fewer commits than targeted. */
     readonly struck: boolean;
     readonly atMs?: number;
+    /** Normalized SQL of the statement the fault struck on, if any. */
+    readonly trigger?: string;
   };
   readonly passed: boolean;
   readonly failures: readonly TrialFailure[];
