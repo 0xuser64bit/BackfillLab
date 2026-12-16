@@ -590,25 +590,25 @@ body.only-failing .scenario.passed .all-passed{display:block}
 body.only-failing .scenario.passed .trials-wrap{display:none}
 .trials-wrap{margin-top:16px;overflow-x:auto}
 .trials{width:100%;border-collapse:collapse;font-size:13px}
-.trials th{text-align:left;padding:0 10px 7px;border-bottom:1px solid var(--rule-strong);font:600 9.5px/1.2 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
-.trials th:first-child,.trials td:first-child{padding-left:10px}
-.trials th:last-child,.trials td:last-child{padding-right:0}
-.trials th.num{text-align:right}
-.trials td{padding:10px 10px 11px;border-bottom:1px solid var(--rule);vertical-align:top}
-.trials td.num{text-align:right;font:11.5px/1.5 var(--font-mono);color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
-.trials td.result{white-space:nowrap}
-.trial td:first-child{border-left:2px solid transparent}
-.trial.failed td:first-child{border-left-color:var(--fail)}
-.trial td:first-child code{background:none;padding:0;font-size:11.5px;font-weight:600;color:var(--ink);white-space:nowrap}
-.trial.failed td:first-child code{color:var(--fail)}
+.trials > thead th{text-align:left;padding:0 10px 7px;border-bottom:1px solid var(--rule-strong);font:600 9.5px/1.2 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
+.trials > thead th.num{text-align:right}
+.trials > tbody > tr.trial > td{padding:10px 10px 11px;border-bottom:1px solid var(--rule);vertical-align:top}
+.trials > thead th:first-child,.trials > tbody > tr.trial > td:first-child{padding-left:10px}
+.trials > thead th:last-child,.trials > tbody > tr.trial > td:last-child{padding-right:0}
+.trials > tbody > tr.trial > td.num{text-align:right;font:11.5px/1.5 var(--font-mono);color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.trials > tbody > tr.trial > td.result{white-space:nowrap}
+.trials > tbody > tr.trial > td:first-child{border-left:2px solid transparent}
+.trials > tbody > tr.trial.failed > td:first-child{border-left-color:var(--fail)}
+.trials > tbody > tr.trial > td:first-child code{background:none;padding:0;font-size:11.5px;font-weight:600;color:var(--ink);white-space:nowrap}
+.trials > tbody > tr.trial.failed > td:first-child code{color:var(--fail)}
 .failure{margin-top:3px;padding-left:8px;border-left:2px solid var(--fail);color:var(--fail);font-size:12px;line-height:1.45}
 body.only-failing tr.trial.passed,body.only-failing tr.details.passed{display:none}
-tr.details td{padding:0 0 15px 10px;border-bottom:1px solid var(--rule)}
-tr.details summary{cursor:pointer;padding:8px 0;font:600 9.5px/1.3 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
-tr.details summary:hover{color:var(--accent)}
-tr.details details[open] summary{margin-bottom:6px;color:var(--ink-2)}
-tr.details details > *{max-width:960px}
-.trial.failed + tr.details td{border-bottom-color:var(--rule-strong)}
+.trials > tbody > tr.details > td{padding:0 0 15px 10px;border-bottom:1px solid var(--rule)}
+.trials tr.details summary{cursor:pointer;padding:8px 0;font:600 9.5px/1.3 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.trials tr.details summary:hover{color:var(--accent)}
+.trials tr.details details[open] summary{margin-bottom:6px;color:var(--ink-2)}
+.trials tr.details details > *{max-width:960px}
+.trials > tbody > tr.trial.failed + tr.details > td{border-bottom-color:var(--rule-strong)}
 
 /* Trial details */
 h4{margin:16px 0 6px;font:600 9.5px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
@@ -684,23 +684,24 @@ footer code{font-size:10.5px;background:var(--paper-2)}
   .stats div{padding:0 14px}
   .stats dd{font-size:18px}
   .trials-wrap{overflow:visible}
-  .trials,.trials tbody,.trials tr,.trials td{display:block;width:100%}
-  .trials thead{display:none}
-  .trials tr.trial{display:grid;grid-template-columns:1fr 1fr 1fr auto;grid-template-areas:"trial trial trial result" "what what what what" "attempts commits time .";gap:6px 10px;padding:12px 0 12px 10px;border-left:2px solid transparent;border-bottom:1px solid var(--rule)}
-  .trials tr.trial.failed{border-left-color:var(--fail)}
-  .trials tr.trial td{border:0;padding:0}
-  .trial td:first-child{border-left:0}
-  .trials td[data-label="Trial"]{grid-area:trial}
-  .trials td[data-label="What happened"]{grid-area:what;font-size:12.5px;color:var(--ink-2)}
-  .trials td[data-label="Attempts"]{grid-area:attempts}
-  .trials td[data-label="Commits"]{grid-area:commits}
-  .trials td[data-label="Time"]{grid-area:time}
-  .trials td[data-label="Result"]{grid-area:result;justify-self:end}
-  .trials td.num{text-align:left;font-size:10.5px;display:flex;gap:5px;align-items:baseline;white-space:normal}
-  .trials td.num::before{content:attr(data-label);font:600 8.5px/1.3 var(--font-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}
-  .trials tr.details{display:block}
-  .trials tr.details td{display:block;padding:0 0 14px 10px;border-bottom:1px solid var(--rule)}
-  .trial.failed + tr.details td{border-bottom-color:var(--rule-strong)}
+  .trials{display:block;width:100%}
+  .trials > thead{display:none}
+  .trials > tbody{display:block}
+  .trials > tbody > tr.trial{display:grid;grid-template-columns:1fr 1fr 1fr auto;grid-template-areas:"trial trial trial result" "what what what what" "attempts commits time .";gap:6px 10px;padding:12px 0 12px 10px;border-left:2px solid transparent;border-bottom:1px solid var(--rule)}
+  .trials > tbody > tr.trial.failed{border-left-color:var(--fail)}
+  .trials > tbody > tr.trial > td{border:0;padding:0;display:block;width:auto}
+  .trials > tbody > tr.trial > td:first-child{border-left:0;padding-left:0}
+  .trials > tbody > tr.trial > td[data-label="Trial"]{grid-area:trial}
+  .trials > tbody > tr.trial > td[data-label="What happened"]{grid-area:what;font-size:12.5px;color:var(--ink-2)}
+  .trials > tbody > tr.trial > td[data-label="Attempts"]{grid-area:attempts}
+  .trials > tbody > tr.trial > td[data-label="Commits"]{grid-area:commits}
+  .trials > tbody > tr.trial > td[data-label="Time"]{grid-area:time}
+  .trials > tbody > tr.trial > td[data-label="Result"]{grid-area:result;justify-self:end}
+  .trials > tbody > tr.trial > td.num{text-align:left;font-size:10.5px;display:flex;gap:5px;align-items:baseline;white-space:normal}
+  .trials > tbody > tr.trial > td.num::before{content:attr(data-label);font:600 8.5px/1.3 var(--font-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}
+  .trials > tbody > tr.details{display:block}
+  .trials > tbody > tr.details > td{display:block;padding:0 0 14px 10px;border-bottom:1px solid var(--rule)}
+  .trials > tbody > tr.trial.failed + tr.details > td{border-bottom-color:var(--rule-strong)}
   body.only-failing tr.trial.passed,body.only-failing tr.details.passed{display:none}
   .legend{margin-left:0;width:100%}
   .reproduce{gap:6px 10px}
@@ -723,12 +724,12 @@ footer code{font-size:10.5px;background:var(--paper-2)}
   body.only-failing .scenario.passed .trials-wrap{display:block !important}
   .trials-wrap{overflow:visible}
   .trials{display:table !important;width:100%}
-  .trials thead{display:table-header-group !important}
-  .trials tbody{display:table-row-group !important}
-  .trials tr.trial,.trials tr.details{display:table-row !important}
-  .trials td,.trials th{display:table-cell !important}
-  .trials td.num{text-align:right !important;display:table-cell !important}
-  .trials td.num::before{content:none !important}
+  .trials > thead{display:table-header-group !important}
+  .trials > tbody{display:table-row-group !important}
+  .trials > tbody > tr.trial,.trials > tbody > tr.details{display:table-row !important}
+  .trials > thead th,.trials > tbody > tr.trial > td,.trials > tbody > tr.details > td{display:table-cell !important}
+  .trials > tbody > tr.trial > td.num{text-align:right !important;display:table-cell !important}
+  .trials > tbody > tr.trial > td.num::before{content:none !important}
   .timeline{break-inside:avoid}
   .timeline-scroll{overflow:visible}
   .fault-matrix{grid-template-columns:110px repeat(var(--commits),minmax(0,1fr));min-width:0}
