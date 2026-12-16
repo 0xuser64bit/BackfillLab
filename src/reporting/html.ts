@@ -36,6 +36,7 @@ export function renderHtml(report: RunReport): string {
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to report</a>
+<span class="sr-only" role="status" aria-live="polite" id="copy-status"></span>
 <header class="masthead">
   <div class="masthead-inner">
     <div class="brand"><span class="logo" aria-hidden="true">${LOGO}</span><span class="brand-name">BackfillLab</span><span class="brand-doc">Run report</span></div>
@@ -469,6 +470,7 @@ code{background:var(--code-bg);padding:.08em .34em;border-radius:2px;font-size:.
 pre{background:var(--paper-2);border:1px solid var(--rule);border-left:2px solid var(--rule-strong);padding:10px 12px;border-radius:0;overflow-x:auto;white-space:pre-wrap;word-break:break-word;margin:.5em 0;font-size:11.5px;line-height:1.55;color:var(--ink-2)}
 .skip-link{position:absolute;left:-9999px;top:0;background:var(--ink);color:var(--paper);padding:8px 12px;font:12px var(--font-mono);z-index:20}
 .skip-link:focus{left:12px;top:12px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .eyebrow{margin:0;font:600 10px/1.2 var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
 
 /* Masthead */
@@ -713,7 +715,7 @@ footer code{font-size:10.5px;background:var(--paper-2)}
 @media print{
   @page{margin:14mm}
   body{background:#fff;color:#000;font-size:10.5pt;print-color-adjust:exact;-webkit-print-color-adjust:exact}
-  .skip-link,.side,button.copy{display:none !important}
+  .skip-link,.sr-only,.side,button.copy{display:none !important}
   .masthead-inner,.frame{max-width:none;padding-left:0;padding-right:0}
   .masthead{padding-top:0}
   .layout{display:block}
@@ -726,14 +728,17 @@ footer code{font-size:10.5px;background:var(--paper-2)}
   .trials{display:table !important;width:100%}
   .trials > thead{display:table-header-group !important}
   .trials > tbody{display:table-row-group !important}
-  .trials > tbody > tr.trial,.trials > tbody > tr.details{display:table-row !important}
+  .trials > tbody > tr.trial,.trials > tbody > tr.details{display:table-row !important;break-inside:avoid}
   .trials > thead th,.trials > tbody > tr.trial > td,.trials > tbody > tr.details > td{display:table-cell !important}
-  .trials > tbody > tr.trial > td.num{text-align:right !important;display:table-cell !important}
-  .trials > tbody > tr.trial > td.num::before{content:none !important}
+  .trials > tbody > tr.trial{grid-template-areas:none !important;gap:0 !important;padding:0 !important;border:0 !important}
+  .trials > tbody > tr.trial > td{padding:7px 8px !important;border-bottom:1px solid #bbb !important;font-size:9.5pt !important}
+  .trials > tbody > tr.trial > td:first-child{padding-left:0 !important}
+  .trials > tbody > tr.trial > td.num{text-align:right !important;display:table-cell !important;font-size:9pt !important}
+  .trials > tbody > tr.trial > td::before,.trials > tbody > tr.trial > td.num::before{content:none !important}
+  .trials > tbody > tr.details > td{padding:0 0 10px 0 !important}
   .timeline{break-inside:avoid}
   .timeline-scroll{overflow:visible}
   .fault-matrix{grid-template-columns:110px repeat(var(--commits),minmax(0,1fr));min-width:0}
-  details:not([open]) > *:not(summary){display:revert !important}
   a{color:#000;text-decoration:none}
 }
 `;
@@ -759,6 +764,12 @@ const SCRIPT = `
       if(d){d.open=true}
     }
   }
+  var copyStatus=document.getElementById("copy-status");
+  function announce(text){
+    if(!copyStatus){return}
+    copyStatus.textContent="";
+    setTimeout(function(){copyStatus.textContent=text},30);
+  }
   document.addEventListener("click",function(e){
     var jump=e.target&&e.target.closest?e.target.closest('a[href^="#"]'):null;
     if(jump){
@@ -771,8 +782,30 @@ const SCRIPT = `
     if(!b){return}
     var text=b.getAttribute("data-copy")||"";
     var reset=function(){b.textContent=b.getAttribute("data-label")||"Copy"};
-    var done=function(){if(!b.getAttribute("data-label")){b.setAttribute("data-label",b.textContent)}b.textContent="Copied";setTimeout(reset,1400)};
-    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,function(){})}else{done()}
+    var copied=function(){
+      if(!b.getAttribute("data-label")){b.setAttribute("data-label",b.textContent)}
+      b.textContent="Copied";
+      announce("Copied to clipboard");
+      setTimeout(reset,1400);
+    };
+    var fallback=function(){
+      var selected=false;
+      try{
+        var code=b.parentElement&&b.parentElement.querySelector("code");
+        if(code){
+          var range=document.createRange();
+          range.selectNodeContents(code);
+          var selection=window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          selected=true;
+        }
+      }catch(err){selected=false}
+      b.textContent=selected?"Selected":"Copy failed";
+      announce(selected?"Code selected; copy it with your keyboard":"Copy failed; select the code manually");
+      setTimeout(reset,1600);
+    };
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(copied,fallback)}else{fallback()}
   });
   if(location.hash){
     try{reveal(document.getElementById(decodeURIComponent(location.hash.slice(1))))}catch(err){}

@@ -125,6 +125,16 @@ describe("renderHtml", () => {
     expect(html).toContain('querySelectorAll("details")');
   });
 
+  it("announces copy results and defines a print layout", () => {
+    const html = renderHtml(failing());
+
+    expect(html).toContain(
+      '<span class="sr-only" role="status" aria-live="polite" id="copy-status"></span>',
+    );
+    expect(html).toContain("@media print");
+    expect(html).toContain("Code selected; copy it with your keyboard");
+  });
+
   it("places one mark per fault trial on the commit grid", () => {
     const html = renderHtml(
       report(
