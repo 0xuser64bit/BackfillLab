@@ -23,6 +23,7 @@ the code shows _what_.
 | [0015](0015-seeded-trial-plans-and-run-orchestration.md) | Seeded trial plans, clone-per-trial orchestration and restart policy | Accepted |
 | [0016](0016-one-report-model-four-renderings.md) | One versioned report model, rendered for terminals, browsers and CI | Accepted |
 | [0017](0017-wire-level-statement-error-faults.md) | Statement-error faults by substituting a failing statement | Accepted |
+| [0018](0018-application-traffic-and-transaction-duration-in-verdicts.md) | Application traffic errors and transaction duration belong in the verdict | Accepted |
 
 ## Writing a new ADR
 

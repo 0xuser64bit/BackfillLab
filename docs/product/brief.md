@@ -29,7 +29,8 @@ deterministically, whether it is safe to interrupt and resume. It:
   a seeded `random()`;
 - injects crashes, ambiguous commits, connection loss and statement or lock
   timeouts at exact commit boundaries, then restarts the backfill;
-- exercises reruns (idempotency) and concurrent application writes;
+- exercises reruns (idempotency) and concurrent application writes, failing
+  the trial when application statements error;
 - verifies every trial against a calibrated clean run, user invariants and
   limits (rows per commit, transaction duration, blocking locks);
 - reports in the terminal, JSON, self-contained HTML, JUnit XML and
