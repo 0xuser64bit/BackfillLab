@@ -45,8 +45,13 @@ export default {
     },
   ],
 
-  // Interrupt the backfill at 8 commit boundaries, chosen from the seed.
+  // Interrupt the backfill at 8 commit boundaries, chosen from the seed:
+  // crash, ambiguous commit, connection loss, statement and lock timeout.
   faults: { trials: 8 },
+
+  // Fail a trial if one transaction writes more than 500 rows or takes a
+  // lock that blocks application reads or writes.
+  limits: { maxRowsPerCommit: 500, forbidBlockingLocks: true },
 
   // One more trial with application traffic running at the same time. The
   // application writes both columns, as it would during the migration.
