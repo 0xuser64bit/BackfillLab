@@ -615,7 +615,7 @@ h4{margin:16px 0 6px;font:600 9.5px/1.4 var(--font-mono);letter-spacing:.08em;te
 .fault-trigger{margin:4px 0 0;font-size:12px;color:var(--ink-2)}
 .fault-trigger code{white-space:pre-wrap;word-break:break-word}
 .table-scroll{overflow-x:auto}
-.diff{width:100%;border-collapse:collapse;font-size:12px;margin:4px 0}
+.diff{width:100%;min-width:560px;border-collapse:collapse;font-size:12px;margin:4px 0}
 .diff th{text-align:left;padding:4px 8px;border-bottom:1px solid var(--rule-strong);font:600 9px/1.3 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
 .diff td{padding:5px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
 .diff td:first-child,.diff th:first-child{padding-left:0}
