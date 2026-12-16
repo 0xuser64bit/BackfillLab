@@ -71,6 +71,40 @@ function recordingServers(server: () => PostgresServer = testPostgresServer) {
 }
 
 describe("runAll", () => {
+  it("stops after the first failing scenario and before later images when bail is set", async () => {
+    const { log, startServer } = recordingServers();
+    const passing = scenario("a", "postgres:17-alpine");
+    const failing: Scenario = {
+      ...scenario("fails", "postgres:17-alpine"),
+      backfill: {
+        ...scenario("fails", "postgres:17-alpine").backfill,
+        command: [execPath, "-e", "process.exit(3)"],
+      },
+    };
+    const skipped = scenario("after", "postgres:17-alpine");
+    const otherImage = scenario("other", "postgres:16-alpine");
+
+    const outcome = await runAll({
+      scenarios: [passing, failing, skipped, otherImage],
+      seed: 1,
+      environment: {},
+      parallelism: 2,
+      startServer,
+      bail: true,
+    });
+
+    expect(log).toEqual([
+      "start postgres:17-alpine",
+      "stop postgres:17-alpine",
+    ]);
+    expect(
+      outcome.results.map((result) => [result.name, result.passed]),
+    ).toEqual([
+      ["a", true],
+      ["fails", false],
+    ]);
+  });
+
   it("starts one server per image, stops each, and keeps the given order", async () => {
     const { log, startServer } = recordingServers();
     const events: ServerEvent["state"][] = [];

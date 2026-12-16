@@ -274,6 +274,27 @@ describe("backfilllab run on the examples (end to end)", {
 });
 
 describe("backfilllab run reports (end to end)", () => {
+  it("stops after the first failing scenario when --bail is set", async () => {
+    const result = await cli([
+      "run",
+      "examples/email-normalize/offset-pages.scenario.ts",
+      "examples/email-normalize/keyset.scenario.ts",
+      "--seed",
+      "7",
+      "--trials",
+      "0",
+      "--bail",
+      "--json",
+      "-",
+    ]);
+    const report = reportOf(result);
+
+    expect(result.exitCode).toBe(ExitCode.Failure);
+    expect(report.scenarios.map((scenario) => scenario.name)).toEqual([
+      "email-normalize (OFFSET pagination)",
+    ]);
+  });
+
   it("writes every format relative to its directory, appends the job summary, and replays a failure", async () => {
     const cwd = await temporaryDirectory();
     const summary = path.join(cwd, "summary.md");

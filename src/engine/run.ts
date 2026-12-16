@@ -14,6 +14,8 @@ export interface RunOptions {
   readonly only?: readonly string[];
   /** Overrides every scenario's `postgres.image`. */
   readonly image?: string;
+  /** Stop after the first scenario that fails, without starting later servers. */
+  readonly bail?: boolean;
   readonly startServer: (image: string) => Promise<PostgresServer>;
   readonly onEvent?: (event: RunEvent | ServerEvent) => void;
   readonly onOutput?: (
@@ -53,7 +55,11 @@ export async function runAll(options: RunOptions): Promise<RunOutcome> {
 
   const results = new Map<Scenario, ScenarioResult>();
   const servers: { image: string; version: string }[] = [];
+  let bailed = false;
   for (const [image, scenarios] of byImage) {
+    if (bailed) {
+      break;
+    }
     options.signal?.throwIfAborted();
     options.onEvent?.({ type: "server", image, state: "starting" });
     const server = await options.startServer(image);
@@ -69,32 +75,32 @@ export async function runAll(options: RunOptions): Promise<RunOutcome> {
         });
         for (const scenario of scenarios) {
           options.signal?.throwIfAborted();
-          results.set(
+          const result = await runScenario({
+            manager,
             scenario,
-            await runScenario({
-              manager,
-              scenario,
-              seed: options.seed,
-              environment: options.environment,
-              parallelism: options.parallelism,
-              ...(options.trialBudget === undefined
-                ? {}
-                : { trialBudget: options.trialBudget }),
-              ...(options.exhaustive === undefined
-                ? {}
-                : { exhaustive: options.exhaustive }),
-              ...(options.only === undefined ? {} : { only: options.only }),
-              ...(options.onEvent === undefined
-                ? {}
-                : { onEvent: options.onEvent }),
-              ...(options.onOutput === undefined
-                ? {}
-                : { onOutput: options.onOutput }),
-              ...(options.signal === undefined
-                ? {}
-                : { signal: options.signal }),
-            }),
-          );
+            seed: options.seed,
+            environment: options.environment,
+            parallelism: options.parallelism,
+            ...(options.trialBudget === undefined
+              ? {}
+              : { trialBudget: options.trialBudget }),
+            ...(options.exhaustive === undefined
+              ? {}
+              : { exhaustive: options.exhaustive }),
+            ...(options.only === undefined ? {} : { only: options.only }),
+            ...(options.onEvent === undefined
+              ? {}
+              : { onEvent: options.onEvent }),
+            ...(options.onOutput === undefined
+              ? {}
+              : { onOutput: options.onOutput }),
+            ...(options.signal === undefined ? {} : { signal: options.signal }),
+          });
+          results.set(scenario, result);
+          if (options.bail === true && !result.passed) {
+            bailed = true;
+            break;
+          }
         }
       } finally {
         await manager.close();

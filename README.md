@@ -162,6 +162,7 @@ Useful `run` options:
 | `--trial <id...>` | Runs only these trials, for example `crash@7 rerun` (the clean run always runs) |
 | `--trials <n>` / `--exhaustive` | Fault trials per scenario / every kind at every commit |
 | `--parallel <n>` | Trials running at the same time (default: up to 4) |
+| `--bail` | Stop after the first scenario that fails |
 | `--image <image>` | PostgreSQL image for every scenario, for example `postgres:16-alpine` |
 | `--json <file>` | Versioned JSON report (`-` for stdout) |
 | `--html <file>` | Self-contained HTML report with a fault timeline and row diffs |

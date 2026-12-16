@@ -27,6 +27,7 @@ interface RunCommandOptions {
   readonly trial?: readonly string[];
   readonly parallel?: number;
   readonly image?: string;
+  readonly bail?: boolean;
   readonly json?: string;
   readonly html?: string;
   readonly junit?: string;
@@ -69,6 +70,7 @@ export function registerRunCommand(
       integer("parallel", 1, 32),
     )
     .option("--image <image>", "PostgreSQL Docker image for every scenario")
+    .option("--bail", "stop after the first scenario that fails")
     .option("--json <file>", 'write a JSON report ("-" for stdout)')
     .option("--html <file>", "write a self-contained HTML report")
     .option("--junit <file>", "write JUnit XML for CI test reporting")
@@ -125,6 +127,7 @@ async function runCommand(
       ...(options.exhaustive === true ? { exhaustive: true } : {}),
       ...(options.trial === undefined ? {} : { only: options.trial }),
       ...(options.image === undefined ? {} : { image: options.image }),
+      ...(options.bail === true ? { bail: true } : {}),
       startServer: context.startServer,
       onEvent: progress.onEvent,
       ...(options.verbose === true
