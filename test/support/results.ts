@@ -2,6 +2,7 @@ import type { AttemptRecord } from "../../src/engine/execute.ts";
 import type { ScenarioResult, TrialResult } from "../../src/engine/result.ts";
 import { buildReport, type RunReport } from "../../src/reporting/report.ts";
 import type { CommandResult } from "../../src/runner/process.ts";
+import type { FaultKind } from "../../src/scenario/definition.ts";
 import type { TableComparison } from "../../src/verification/compare.ts";
 
 /**
@@ -68,7 +69,7 @@ export function trial(overrides: TrialOverrides = {}): TrialResult {
  * and recovered. Overriding `execution` replaces its two attempts.
  */
 export function faultTrial(
-  kind: "crash" | "ambiguous-commit" | "connection-loss",
+  kind: FaultKind,
   commit: number,
   overrides: TrialOverrides = {},
 ): TrialResult {
@@ -176,7 +177,7 @@ export function scenario(
  * five): one attempt, nothing struck.
  */
 export function notReachedTrial(
-  kind: "crash" | "ambiguous-commit" | "connection-loss" = "crash",
+  kind: FaultKind = "crash",
   commit = 9,
 ): TrialResult {
   return trial({

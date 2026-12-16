@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  bindWithoutParameters,
+  cString,
   decodeBackendKeyData,
+  decodeBind,
   decodeErrorResponse,
   decodeParse,
   decodeQuery,
   decodeReadyForQuery,
+  encodeMessage,
+  encodeParse,
+  encodeQuery,
   GSSENC_REQUEST_CODE,
   MessageReader,
   ProtocolError,
@@ -113,6 +119,69 @@ describe("protocol violations", () => {
       GSSENC_REQUEST_CODE,
       196_608,
     ]);
+  });
+});
+
+describe("message encoders", () => {
+  it("encodes a replacement simple query with its own length", () => {
+    const raw = encodeQuery("SELECT 1");
+    const [message] = new MessageReader("server").push(raw);
+
+    expect(message?.type).toBe("Q");
+    expect(decodeQuery(message as WireMessage)).toBe("SELECT 1");
+  });
+
+  it("encodes an unnamed prepared statement with no parameter types", () => {
+    const raw = encodeParse("", "SELECT $1");
+    const [message] = new MessageReader("server").push(raw);
+
+    expect(message?.type).toBe("P");
+    expect(decodeParse(message as WireMessage)).toEqual({
+      statement: "",
+      sql: "SELECT $1",
+    });
+    // No parameter type OIDs follow the SQL string.
+    expect(message?.body.subarray(-2)).toEqual(Buffer.from([0, 0]));
+  });
+
+  it("rewrites a bound statement to take no parameters", () => {
+    const int16 = (value: number) => {
+      const buffer = Buffer.alloc(2);
+      buffer.writeInt16BE(value);
+      return buffer;
+    };
+    const int32 = (value: number) => {
+      const buffer = Buffer.alloc(4);
+      buffer.writeInt32BE(value);
+      return buffer;
+    };
+    const original = new MessageReader("server").push(
+      encodeMessage(
+        "B",
+        Buffer.concat([
+          cString("portal_1"),
+          cString("stmt_1"),
+          int16(1),
+          int16(0),
+          int16(1),
+          int32(4),
+          Buffer.from("1234"),
+          int16(1),
+          int16(0),
+        ]),
+      ),
+    )[0] as WireMessage;
+
+    const rewritten = new MessageReader("server").push(
+      bindWithoutParameters(original),
+    )[0] as WireMessage;
+
+    expect(rewritten.type).toBe("B");
+    expect(decodeBind(rewritten)).toEqual({
+      portal: "portal_1",
+      statement: "stmt_1",
+    });
+    expect(rewritten.body.subarray(-6)).toEqual(Buffer.alloc(6));
   });
 });
 

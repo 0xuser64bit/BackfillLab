@@ -27,8 +27,8 @@ deterministically, whether it is safe to interrupt and resume. It:
   `DATABASE_URL` pointing at a disposable database;
 - builds reproducible data from the scenario's schema and seed steps, with
   a seeded `random()`;
-- injects crashes, ambiguous commits and connection loss at exact commit
-  boundaries, then restarts the backfill;
+- injects crashes, ambiguous commits, connection loss and statement or lock
+  timeouts at exact commit boundaries, then restarts the backfill;
 - exercises reruns (idempotency) and concurrent application writes;
 - verifies every trial against a calibrated clean run, user invariants and
   limits;
@@ -67,7 +67,7 @@ deterministically, whether it is safe to interrupt and resume. It:
 ## Current status
 
 Version 0.1.0: the `run`, `init` and `doctor` commands and every capability
-above, with four example backfills (each broken and fixed) in `examples/`.
+above, with five example backfills (each broken and fixed) in `examples/`.
 
 ## Next
 
@@ -75,8 +75,6 @@ above, with four example backfills (each broken and fixed) in `examples/`.
   clone.
 - **Synthetic data helpers:** generators for realistic distributions
   (skew, NULL ratios, large text) beyond hand-written seed SQL.
-- **More fault points:** statement timeouts and lock timeouts inside a
-  batch, not only at commit boundaries.
 - **Advice:** optional AI-written explanations of a failure, clearly
   labelled and never part of the verdict (ADR 0008).
 

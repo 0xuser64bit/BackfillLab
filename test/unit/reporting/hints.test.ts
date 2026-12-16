@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TrialResult } from "../../../src/engine/result.ts";
 import { hintsFor } from "../../../src/reporting/hints.ts";
+import type { FaultKind } from "../../../src/scenario/definition.ts";
 import type { TableComparison } from "../../../src/verification/compare.ts";
 import {
   DIVERGED_PRODUCTS,
@@ -27,10 +28,7 @@ function withDifference(
   };
 }
 
-function failingFault(
-  kind: "crash" | "ambiguous-commit" | "connection-loss",
-  table: TableComparison,
-): TrialResult {
+function failingFault(kind: FaultKind, table: TableComparison): TrialResult {
   return faultTrial(kind, 3, {
     passed: false,
     failures: [{ check: "state", message: "differs" }],
@@ -160,6 +158,18 @@ describe("hintsFor", () => {
     ],
   ])("suggests only “%s”", (title, failing) => {
     expect(titles([failing])).toEqual([title]);
+  });
+
+  it("points out a swallowed statement error when a timeout trial still exits cleanly", () => {
+    expect(
+      titles([
+        failingFault("statement-timeout", withDifference({})),
+        faultTrial("lock-timeout", 2, {
+          passed: false,
+          failures: [{ check: "state", message: "differs" }],
+        }),
+      ]),
+    ).toEqual(["A failed statement was ignored"]);
   });
 
   it("explains ambiguous commits on top of the state they left", () => {

@@ -39,7 +39,10 @@ scenario ─► disposable PostgreSQL ─► template (schema + seed, frozen)
    - `crash`: after commit *n* is durable, SIGKILL the process;
    - `ambiguous-commit`: after commit *n* is durable, drop every connection
      before the client hears back;
-   - `connection-loss`: drop every connection just before commit *n*.
+   - `connection-loss`: drop every connection just before commit *n*;
+   - `statement-timeout` / `lock-timeout`: make the transaction's first write
+     statement fail with PostgreSQL's own timeout error (SQLSTATE 57014 or
+     55P03) while the connection stays open.
 
    After a fault the backfill is restarted, up to `maxRestarts` times. A
    `rerun` trial runs it again on the finished result; a `concurrent` trial
@@ -83,6 +86,10 @@ try more positions.
   function called with `SELECT` are invisible to it; if a backfill changes
   data without any visible write, the run fails with
   `SCENARIO_WRITES_NOT_SEEN` rather than passing vacuously.
+- **Statement-error faults and named prepared statements.** They substitute
+  the targeted simple query or unnamed extended-protocol statement. A named
+  server-side prepared statement is left untouched, and its fault is
+  reported as not reached.
 - **One database per trial.** Backfills that span several databases or
   external systems (queues, caches, object storage) are tested only for
   their effect on the one database.

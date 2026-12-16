@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { DEFAULT_POSTGRES_IMAGE } from "../../../src/database/server.ts";
+import { FAULT_KINDS } from "../../../src/scenario/definition.ts";
 import { validateScenario } from "../../../src/scenario/validate.ts";
 
 const directory = mkdtempSync(path.join(tmpdir(), "bfl-validate-"));
@@ -56,7 +57,7 @@ describe("validateScenario", () => {
       invariants: [],
       faults: {
         trials: 8,
-        kinds: ["crash", "ambiguous-commit", "connection-loss"],
+        kinds: [...FAULT_KINDS],
         maxRestarts: 3,
       },
       rerun: true,

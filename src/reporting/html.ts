@@ -128,16 +128,23 @@ function renderTimeline(scenario: ScenarioReport): string {
   const width = 760;
   const left = 24;
   const right = 24;
-  const rows = ["crash", "ambiguous-commit", "connection-loss"] as const;
+  const rows = [
+    "crash",
+    "ambiguous-commit",
+    "connection-loss",
+    "statement-timeout",
+    "lock-timeout",
+  ] as const;
   const x = (commit: number) =>
     commits === 1
       ? left + (width - left - right) / 2
       : left + ((commit - 1) / (commits - 1)) * (width - left - right);
   const rowY = (index: number) => 34 + index * 30;
+  const lastRow = rowY(rows.length - 1);
   const ticks = timelineTicks(commits)
     .map(
       (commit) =>
-        `<line x1="${x(commit)}" x2="${x(commit)}" y1="18" y2="${rowY(2) + 12}" class="tick"/><text x="${x(commit)}" y="12" class="tick-label">${commit}</text>`,
+        `<line x1="${x(commit)}" x2="${x(commit)}" y1="18" y2="${lastRow + 12}" class="tick"/><text x="${x(commit)}" y="12" class="tick-label">${commit}</text>`,
     )
     .join("");
   const lanes = rows
@@ -159,8 +166,8 @@ function renderTimeline(scenario: ScenarioReport): string {
     })
     .join("");
   return `<figure class="timeline"><figcaption>Faults along the clean run's ${escapeHtml(plural(commits, "commit"))} <span class="legend"><i class="dot pass"></i>passed <i class="dot fail"></i>failed <i class="dot skipped"></i>not reached</span></figcaption>
-<div class="timeline-body"><div class="lanes"><span>crash</span><span>ambiguous commit</span><span>connection loss</span></div>
-<svg viewBox="0 0 ${width} ${rowY(2) + 18}" role="img" aria-label="Fault trials by commit">${ticks}${lanes}${marks}</svg></div></figure>`;
+<div class="timeline-body"><div class="lanes"><span>crash</span><span>ambiguous commit</span><span>connection loss</span><span>statement timeout</span><span>lock timeout</span></div>
+<svg viewBox="0 0 ${width} ${lastRow + 18}" role="img" aria-label="Fault trials by commit">${ticks}${lanes}${marks}</svg></div></figure>`;
 }
 
 function timelineTicks(commits: number): number[] {
@@ -183,6 +190,16 @@ function shape(kind: string, cx: number, cy: number, state: string): string {
   }
   if (kind === "connection-loss") {
     return `<path d="M${cx} ${cy - r - 1} L${cx + r + 1} ${cy + r} L${cx - r - 1} ${cy + r} Z" class="mark ${state}"/>`;
+  }
+  if (kind === "statement-timeout") {
+    return `<rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" rx="2" class="mark ${state}"/>`;
+  }
+  if (kind === "lock-timeout") {
+    const points = Array.from({ length: 5 }, (_, index) => {
+      const angle = -Math.PI / 2 + (index * 2 * Math.PI) / 5;
+      return `${(cx + (r + 1) * Math.cos(angle)).toFixed(1)},${(cy + (r + 1) * Math.sin(angle)).toFixed(1)}`;
+    }).join(" ");
+    return `<polygon points="${points}" class="mark ${state}"/>`;
   }
   return `<circle cx="${cx}" cy="${cy}" r="${r}" class="mark ${state}"/>`;
 }

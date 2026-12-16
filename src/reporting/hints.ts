@@ -81,6 +81,17 @@ export function hintsFor(result: ScenarioResult): Hint[] {
   );
   add(
     failed.filter(
+      (trial) =>
+        trial.kind === "fault" &&
+        trial.execution.outcome === "completed" &&
+        (trial.fault?.kind === "statement-timeout" ||
+          trial.fault?.kind === "lock-timeout"),
+    ),
+    "A failed statement was ignored",
+    "The backfill kept running after a statement failed, so the rolled-back batch was never retried. Let batch errors propagate so the job runner restarts the backfill, or check that each batch actually applied before advancing progress.",
+  );
+  add(
+    failed.filter(
       (trial) => trial.execution.outcome === "failed" && trial.kind === "fault",
     ),
     "It does not recover from interruptions",

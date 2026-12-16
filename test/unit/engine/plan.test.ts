@@ -60,11 +60,11 @@ describe("planTrials", () => {
   it("plans every kind at every commit when exhaustive, whatever the budget", () => {
     const planned = faults({ commits: 4, trials: 1, exhaustive: true });
 
-    expect(planned).toHaveLength(12);
+    expect(planned).toHaveLength(FAULT_KINDS.length * 4);
     expect(
       new Set(planned.map((fault) => faultTrialId(fault.kind, fault.commit)))
         .size,
-    ).toBe(12);
+    ).toBe(FAULT_KINDS.length * 4);
   });
 
   it("orders faults at the same commit by fault kind", () => {

@@ -1,5 +1,6 @@
 /**
- * Where a fault strikes, relative to the commit it targets (ADR 0012):
+ * Where a fault strikes, relative to the commit it targets (ADR 0012,
+ * ADR 0017):
  *
  * - `crash`: the commit is durable, then the backfill process is killed
  *   before it learns the commit succeeded.
@@ -9,14 +10,32 @@
  * - `connection-loss`: every connection drops just before the statement
  *   that would make the commit durable reaches the server, so the
  *   transaction rolls back. The process survives and sees an error.
+ * - `statement-timeout`: the transaction's first write statement fails
+ *   with SQLSTATE 57014 (`statement_timeout`), as PostgreSQL does when a
+ *   statement runs too long; the transaction rolls back.
+ * - `lock-timeout`: the transaction's first write statement fails with
+ *   SQLSTATE 55P03 (`lock_not_available`), as PostgreSQL does when
+ *   `lock_timeout` expires; the transaction rolls back.
  */
 export const FAULT_KINDS = [
   "crash",
   "ambiguous-commit",
   "connection-loss",
+  "statement-timeout",
+  "lock-timeout",
 ] as const;
 
 export type FaultKind = (typeof FAULT_KINDS)[number];
+
+/**
+ * True for the fault kinds that make a statement fail with a PostgreSQL
+ * error while leaving the connection alive, rather than severing it.
+ */
+export function isStatementFaultKind(
+  kind: FaultKind,
+): kind is "statement-timeout" | "lock-timeout" {
+  return kind === "statement-timeout" || kind === "lock-timeout";
+}
 
 /**
  * One step that prepares the database before the backfill runs:

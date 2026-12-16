@@ -224,3 +224,29 @@ export function encodeMessage(type: string, body: Buffer): Buffer {
 export function cString(value: string): Buffer {
   return Buffer.concat([Buffer.from(value, "utf8"), Buffer.from([0])]);
 }
+
+/** Encodes a simple `Query` message, e.g. to substitute a statement. */
+export function encodeQuery(sql: string): Buffer {
+  return encodeMessage("Q", cString(sql));
+}
+
+/** Encodes an unnamed or named `Parse` message with no parameter type OIDs. */
+export function encodeParse(statement: string, sql: string): Buffer {
+  const parameterTypes = Buffer.alloc(2);
+  return encodeMessage(
+    "P",
+    Buffer.concat([cString(statement), cString(sql), parameterTypes]),
+  );
+}
+
+/**
+ * Rewrites a `Bind` message to supply no parameters or result formats. Used
+ * when the statement it binds to was substituted with one that takes none.
+ */
+export function bindWithoutParameters(message: WireMessage): Buffer {
+  const { portal, statement } = decodeBind(message);
+  return encodeMessage(
+    "B",
+    Buffer.concat([cString(portal), cString(statement), Buffer.alloc(6)]),
+  );
+}

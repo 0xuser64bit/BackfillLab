@@ -117,7 +117,7 @@ other check there too.
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `trials` | `8` | Fault trials to run; `0` disables them. |
-| `kinds` | all three | Any of `crash`, `ambiguous-commit`, `connection-loss`. |
+| `kinds` | all five | Any of `crash`, `ambiguous-commit`, `connection-loss`, `statement-timeout`, `lock-timeout`. |
 | `maxRestarts` | `3` | Restarts after a fault before the trial fails. |
 
 Fault kinds strike relative to a write commit the proxy observes:
@@ -129,6 +129,16 @@ Fault kinds strike relative to a write commit the proxy observes:
   that succeeded.
 - `connection-loss`: every connection drops just before the commit reaches
   the server, so the transaction rolls back.
+- `statement-timeout`: the transaction's first write statement fails with
+  PostgreSQL's `statement_timeout` error (SQLSTATE 57014) inside the
+  transaction, which rolls back. The connection stays open.
+- `lock-timeout`: the same, with PostgreSQL's `lock_timeout` error
+  (SQLSTATE 55P03).
+
+The statement-error kinds substitute the targeted simple query or unnamed
+extended-protocol statement with a failing statement executed by the real
+server. A named server-side prepared statement is not substituted and the
+fault is reported as not reached.
 
 Positions are chosen from the seed among the clean run's commits, starting
 with the first, the last and the middle one. A fault aimed at a commit that

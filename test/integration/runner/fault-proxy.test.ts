@@ -217,6 +217,97 @@ describe("fault proxy", () => {
     expect(await committedMarks()).toEqual([1]);
   });
 
+  it("statement timeout: fails the targeted extended-protocol statement with SQLSTATE 57014 and aborts its transaction", async () => {
+    const {
+      proxy,
+      connect: open,
+      committedMarks,
+    } = await setUp({
+      kind: "statement-timeout",
+      commit: 2,
+      trigger: "UPDATE marks SET id = id + 10 WHERE id = $1",
+    });
+    const client = await open();
+
+    await client.query("INSERT INTO marks VALUES (1)");
+    await client.query("BEGIN");
+    await client.query("INSERT INTO marks VALUES (2)");
+    await expect(
+      client.query("UPDATE marks SET id = id + 10 WHERE id = $1", [2]),
+    ).rejects.toMatchObject({
+      code: "57014",
+      message: expect.stringContaining("statement timeout"),
+    });
+
+    // The server aborted the transaction; the connection is still alive and
+    // in PostgreSQL's failed-transaction state.
+    expect(proxy.strike).toMatchObject({
+      kind: "statement-timeout",
+      commit: 2,
+    });
+    expect(await committedMarks()).toEqual([1]);
+    const commit = await client.query("COMMIT");
+    expect(commit.command).toBe("ROLLBACK");
+    const next = await client.query("INSERT INTO marks VALUES (3)");
+    expect(next.command).toBe("INSERT");
+    expect(await committedMarks()).toEqual([1, 3]);
+  });
+
+  it("lock timeout: fails the targeted simple statement with SQLSTATE 55P03 and keeps the connection usable", async () => {
+    const {
+      proxy,
+      connect: open,
+      committedMarks,
+    } = await setUp({
+      kind: "lock-timeout",
+      commit: 2,
+      trigger: "INSERT INTO marks VALUES (2)",
+    });
+    const client = await open();
+
+    await client.query("INSERT INTO marks VALUES (1)");
+    await expect(
+      client.query("INSERT INTO marks VALUES (2)"),
+    ).rejects.toMatchObject({
+      code: "55P03",
+      message: expect.stringContaining("lock timeout"),
+    });
+    expect(await committedMarks()).toEqual([1]);
+    expect((await client.query("SELECT 1")).rows).toEqual([{ "?column?": 1 }]);
+    await client.query("INSERT INTO marks VALUES (2)");
+    expect(await committedMarks()).toEqual([1, 2]);
+    expect(proxy.strike).toMatchObject({
+      kind: "lock-timeout",
+      commit: 2,
+    });
+  });
+
+  it("does not substitute a named prepared statement, and never mistakes its timeout fault for a commit fault", async () => {
+    const {
+      proxy,
+      connect: open,
+      committedMarks,
+    } = await setUp({
+      kind: "statement-timeout",
+      commit: 1,
+      trigger: "INSERT INTO marks VALUES ($1)",
+    });
+    const client = await open();
+
+    const inserted = await client.query({
+      name: "insert_mark",
+      text: "INSERT INTO marks VALUES ($1)",
+      values: [1],
+    });
+
+    expect(inserted.command).toBe("INSERT");
+    expect(proxy.strike).toBeUndefined();
+    expect(proxy.commits).toHaveLength(1);
+    expect(await committedMarks()).toEqual([1]);
+    await client.query("INSERT INTO marks VALUES (2)");
+    expect(await committedMarks()).toEqual([1, 2]);
+  });
+
   it("does not strike when the trigger statement never comes", async () => {
     const { proxy, connect: open } = await setUp({
       kind: "connection-loss",

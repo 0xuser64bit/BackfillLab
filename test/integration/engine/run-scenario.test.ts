@@ -58,7 +58,7 @@ function scenario(overrides: Partial<Scenario> = {}): Scenario {
     ],
     faults: {
       trials: 6,
-      kinds: ["crash", "ambiguous-commit", "connection-loss"],
+      kinds: [...FAULT_KINDS],
       maxRestarts: 3,
     },
     rerun: true,
@@ -320,6 +320,41 @@ describe("runScenario", () => {
     }
   });
 
+  it("fails a statement with a timeout error and lets a restart recover", async () => {
+    for (const kind of ["statement-timeout", "lock-timeout"] as const) {
+      const result = await run(scenario(), { only: [`${kind}@3`] });
+      const trial = result.trials.find(
+        (candidate) => candidate.id === `${kind}@3`,
+      );
+
+      expect(trial, kind).toMatchObject({
+        kind: "fault",
+        passed: true,
+        fault: { kind, commit: 3, struck: true },
+        execution: { outcome: "completed" },
+      });
+      expect(
+        trial?.execution.attempts.map((attempt) => ({
+          exitCode: attempt.result.exitCode,
+          killed: attempt.result.killed,
+          struck: attempt.struck,
+        })),
+        kind,
+      ).toEqual([
+        { exitCode: 1, killed: false, struck: true },
+        { exitCode: 0, killed: false, struck: false },
+      ]);
+      expect(trial?.observations.errors, kind).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: kind === "statement-timeout" ? "57014" : "55P03",
+            count: 1,
+          }),
+        ]),
+      );
+    }
+  });
+
   it("fails the rerun of a backfill that does not remember its progress", async () => {
     const result = await run(
       scenario({ backfill: backfill({ CHECKPOINT: "none" }) }),
@@ -532,7 +567,7 @@ describe("runScenario", () => {
 
     expect(
       result.trials.filter((trial) => trial.kind === "fault"),
-    ).toHaveLength(3 * 5);
+    ).toHaveLength(FAULT_KINDS.length * 5);
     expect(result.passed).toBe(true);
   });
 

@@ -1,6 +1,10 @@
 import type { Client } from "pg";
 import type { DatabaseManager, ManagedDatabase } from "../database/manager.ts";
-import type { FaultKind } from "../scenario/definition.ts";
+import type { CommitRecord } from "../runner/proxy.ts";
+import {
+  type FaultKind,
+  isStatementFaultKind,
+} from "../scenario/definition.ts";
 import type { Scenario } from "../scenario/scenario.ts";
 import { mapWithLimit } from "../shared/concurrency.ts";
 import { BackfillLabError, ExitCode } from "../shared/errors.ts";
@@ -419,8 +423,7 @@ async function runPhases(
         ? {
             fault: {
               ...planned.fault,
-              trigger:
-                baseline.commits[planned.fault.commit - 1]?.trigger ?? "",
+              trigger: triggerFor(planned.fault, baseline.commits),
             },
             maxAttempts: 1 + scenario.faults.maxRestarts,
           }
@@ -488,6 +491,25 @@ async function runPhases(
       preserved,
     });
   }
+}
+
+/**
+ * The statement a fault trial strikes on, from the clean run's commits:
+ * connection loss waits for the statement that made the commit durable;
+ * statement-error faults target the transaction's first write statement, so
+ * the error hits inside the batch.
+ */
+function triggerFor(
+  fault: TrialFault,
+  commits: readonly CommitRecord[],
+): string {
+  const commit = commits[fault.commit - 1];
+  if (commit === undefined) {
+    return "";
+  }
+  return isStatementFaultKind(fault.kind)
+    ? commit.firstWrite || commit.trigger
+    : commit.trigger;
 }
 
 /** Unwraps a settled promise, rethrowing its rejection. */

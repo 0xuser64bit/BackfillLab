@@ -57,6 +57,7 @@ describe("SessionTracker", () => {
         rowsWritten: 2,
         durationMs: expect.any(Number),
         trigger: "UPDATE accounts SET a = 1 WHERE id <= 2",
+        firstWrite: "UPDATE accounts SET a = 1 WHERE id <= 2",
       },
     ]);
   });
@@ -83,8 +84,26 @@ describe("SessionTracker", () => {
         rowsWritten: 501,
         durationMs: 45,
         trigger: "COMMIT",
+        firstWrite: "UPDATE t SET a = 1 WHERE id <= 500",
       },
     ]);
+  });
+
+  it("peeks the normalized SQL of a Parse message without recording it", () => {
+    const session = conversation();
+    const [parse] = new MessageReader("server").push(
+      client.parse("batch", "  UPDATE t\n SET a = 1 WHERE id > $1; "),
+    );
+    const [query] = new MessageReader("server").push(client.query("SELECT 1"));
+    if (parse === undefined || query === undefined) {
+      throw new Error("expected a message");
+    }
+
+    expect(session.tracker.peekPrepare(parse)).toEqual({
+      statement: "batch",
+      sql: "UPDATE t SET a = 1 WHERE id > $1",
+    });
+    expect(session.tracker.peekPrepare(query)).toBeUndefined();
   });
 
   it.each([

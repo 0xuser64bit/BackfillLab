@@ -1,14 +1,15 @@
 # Examples
 
-Four realistic backfills, each written twice: once with a bug that only
-shows up under interruption, retries or concurrent traffic, and once fixed.
-Run them all (about 10 seconds once the PostgreSQL image is pulled):
+Five realistic backfills, each written twice: once with a bug that only
+shows up under interruption, retries, server-side errors or concurrent
+traffic, and once fixed. Run them all (about 15 seconds once the PostgreSQL
+image is pulled):
 
 ```bash
 pnpm dev run examples --seed 7 --html report.html
 ```
 
-Four scenarios fail and four pass. That is the point: each broken version
+Five scenarios fail and five pass. That is the point: each broken version
 fails for the reason it demonstrates, and the report says which rows went
 wrong and why.
 
@@ -18,6 +19,7 @@ wrong and why.
 | [`email-normalize`](email-normalize) | `offset-pages`: pages with `OFFSET` through rows `WHERE email_normalized IS NULL`, which it is changing. | Even the clean run skips rows: every page it fixes shrinks the set the next `OFFSET` counts in. Nothing else runs until that is fixed. | `keyset`: pages by `id > last_id`, which does not move as rows change. |
 | [`wallet-cents`](wallet-cents) | `read-modify-write`: reads balances, converts them in the application and writes them back. | Survives every interruption, but with application writes running at the same time it writes cents computed from a balance read before a deposit: the deposit never reaches `balance_cents`. | `in-database`: computes `balance_cents` inside the `UPDATE`, under the row lock. |
 | [`welcome-credits`](welcome-credits) | `flag-after-insert`: inserts a welcome credit per user, then marks the users as credited in a second transaction. | An interruption between the two transactions gives users a second credit on restart. | `one-transaction`: inserts and flags in one statement, with a unique index as a second line of defense. |
+| [`silent-skip`](silent-skip) | `swallow-errors`: converts invoice amounts in batches, logs a failed batch statement and moves the cursor past it. | A dropped connection would kill the next query, so only a statement or lock timeout shows the bug: the process exits 0 and never restarts, leaving the failed batch's rows unconverted. | `propagate-errors`: lets a failed batch stop the process so the job runner restarts it; each batch selects only rows that still need converting. |
 
 Each directory has a shared `schema.sql` and `seed.sql` (synthetic data
 only), two `*.scenario.ts` files and the two backfills, plain Node.js

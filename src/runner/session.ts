@@ -23,6 +23,8 @@ export interface CommittedTransaction {
   readonly durationMs: number;
   /** Normalized SQL of the statement that made the transaction durable. */
   readonly trigger: string;
+  /** Normalized SQL of the transaction's first write statement. */
+  readonly firstWrite: string;
 }
 
 /** What one server message meant for the transaction it belongs to. */
@@ -99,6 +101,7 @@ export class SessionTracker {
   #rowsWritten = 0;
   #lastTag = "";
   #trigger = "";
+  #firstWrite = "";
 
   constructor(now: () => number = performance.now.bind(performance)) {
     this.#now = now;
@@ -131,6 +134,20 @@ export class SessionTracker {
       return this.#portals.get(decodeExecute(message)) ?? "";
     }
     return undefined;
+  }
+
+  /**
+   * The statement name and normalized SQL of a `Parse` message, without
+   * recording it.
+   */
+  peekPrepare(
+    message: WireMessage,
+  ): { statement: string; sql: string } | undefined {
+    if (message.type !== "P") {
+      return undefined;
+    }
+    const { statement, sql } = decodeParse(message);
+    return { statement, sql: normalizeSql(sql) };
   }
 
   /**
@@ -213,6 +230,9 @@ export class SessionTracker {
     }
     const write = isWriteStatement(tag, sql);
     if (write) {
+      if (this.#writeStatements === 0) {
+        this.#firstWrite = sql;
+      }
       this.#writeStatements += 1;
       const rows = ROW_COUNT_TAG.exec(tag)?.[2];
       this.#rowsWritten += rows === undefined ? 0 : Number(rows);
@@ -247,6 +267,7 @@ export class SessionTracker {
           rowsWritten: this.#rowsWritten,
           durationMs: this.#now() - (this.#transactionStart ?? this.#now()),
           trigger: this.#trigger,
+          firstWrite: this.#firstWrite,
         },
       };
     }
@@ -286,6 +307,7 @@ export class SessionTracker {
     this.#rowsWritten = 0;
     this.#lastTag = "";
     this.#trigger = "";
+    this.#firstWrite = "";
   }
 }
 

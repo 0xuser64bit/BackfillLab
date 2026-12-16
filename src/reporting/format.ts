@@ -23,6 +23,8 @@ const FAULT_PHRASES = {
   crash: "process killed after commit",
   "ambiguous-commit": "connections dropped after commit",
   "connection-loss": "connections dropped before commit",
+  "statement-timeout": "statement cancelled by statement timeout at commit",
+  "lock-timeout": "statement cancelled by lock timeout at commit",
 } as const;
 
 /** What happened in a trial, in a few words. */

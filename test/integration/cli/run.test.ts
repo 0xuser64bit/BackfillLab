@@ -49,7 +49,7 @@ function words(command: string): string[] {
 
 /** A broken fault-trial failure: the backfill finished, the result is wrong. */
 function expectWrongResultAfterFault(trial: TrialReport): void {
-  expect(trial.id).toMatch(/^(crash|ambiguous-commit|connection-loss)@\d+$/);
+  expect(trial.id).toMatch(new RegExp(`^(${FAULT_KINDS.join("|")})@\\d+$`));
   expect(trial.execution.outcome).toBe("completed");
   expect(trial.failures.map((failure) => failure.check)).not.toContain(
     "execution",
@@ -139,6 +139,39 @@ const EXAMPLE_CHECKS: Record<
       );
     },
   },
+  "silent-skip": {
+    options: [],
+    check(report) {
+      const swallowed = scenarioNamed(
+        report,
+        "invoice-cents (swallowed batch errors)",
+      );
+      expect(swallowed.passed).toBe(false);
+      expect(swallowed.trials.map((trial) => trial.id)[0]).toBe("clean");
+      const failedTrials = failed(swallowed);
+      expect(failedTrials.length).toBeGreaterThan(0);
+      for (const trial of failedTrials) {
+        expectWrongResultAfterFault(trial);
+        expect(trial.fault?.kind).toMatch(/^(statement|lock)-timeout$/);
+        expect(trial.failures.map((failure) => failure.message)).toEqual(
+          expect.arrayContaining([
+            expect.stringContaining(
+              'invariant "every invoice has its cents" failed',
+            ),
+          ]),
+        );
+      }
+      expect(new Set(failedTrials.map((trial) => trial.fault?.kind))).toEqual(
+        new Set(["statement-timeout", "lock-timeout"]),
+      );
+      expect(swallowed.hints.map((hint) => hint.title)).toContain(
+        "A failed statement was ignored",
+      );
+      expect(
+        scenarioNamed(report, "invoice-cents (propagated errors)").passed,
+      ).toBe(true);
+    },
+  },
   "wallet-cents": {
     options: [],
     check(report) {
@@ -167,7 +200,9 @@ const EXAMPLE_CHECKS: Record<
     },
   },
   "welcome-credits": {
-    options: [],
+    // Exhaustive so every fault kind lands between the two transactions at
+    // least once, whatever the plan samples.
+    options: ["--exhaustive"],
     check(report) {
       const flagAfterInsert = scenarioNamed(
         report,

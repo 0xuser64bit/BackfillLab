@@ -1,10 +1,17 @@
 import { connect, createServer, type Server, type Socket } from "node:net";
-import type { FaultKind } from "../scenario/definition.ts";
 import {
+  type FaultKind,
+  isStatementFaultKind,
+} from "../scenario/definition.ts";
+import {
+  bindWithoutParameters,
+  encodeParse,
+  encodeQuery,
   GSSENC_REQUEST_CODE,
   MessageReader,
   ProtocolError,
   SSL_REQUEST_CODE,
+  type WireMessage,
 } from "./protocol.ts";
 import { type CommittedTransaction, SessionTracker } from "./session.ts";
 
@@ -13,8 +20,10 @@ export interface ProxyFault {
   /** 1-based index of the commit the fault targets. */
   readonly commit: number;
   /**
-   * For `connection-loss`: the normalized SQL that made this commit durable
-   * in the clean run. The fault strikes when that statement is sent.
+   * The normalized SQL the fault strikes on: for `connection-loss`, the
+   * statement that made this commit durable in the clean run; for the
+   * statement-error kinds, the transaction's first write statement. The
+   * fault strikes when that statement is sent.
    */
   readonly trigger?: string;
 }
@@ -97,6 +106,26 @@ const SCHEMA_CHANGE_TAG =
   /^(CREATE|ALTER|DROP|TRUNCATE|COMMENT|GRANT|REVOKE|REINDEX|CLUSTER|REFRESH|SECURITY|IMPORT)\b/;
 
 /**
+ * The statement substituted for a target of a statement-error fault. It runs
+ * on the real server inside whatever transaction the client opened, so the
+ * server itself produces the error response and puts the transaction in the
+ * exact aborted state a real timeout or lock timeout would (ADR 0017).
+ */
+const STATEMENT_FAULT_SQL: Readonly<
+  Record<"statement-timeout" | "lock-timeout", string>
+> = {
+  "statement-timeout": raiseSql(
+    "57014",
+    "canceling statement due to statement timeout",
+  ),
+  "lock-timeout": raiseSql("55P03", "canceling statement due to lock timeout"),
+};
+
+function raiseSql(code: string, message: string): string {
+  return `DO $backfilllab$ BEGIN RAISE EXCEPTION USING ERRCODE = '${code}', MESSAGE = '${message}'; END $backfilllab$`;
+}
+
+/**
  * Starts a TCP proxy in front of a disposable PostgreSQL server. It relays
  * the PostgreSQL protocol byte for byte, numbers every durable write commit,
  * and injects at most one fault at an exact commit boundary.
@@ -138,7 +167,11 @@ export async function startFaultProxy(
         options.onCrash?.();
       }
     } finally {
-      severAll();
+      // Statement-error faults keep the connection alive: the substituted
+      // statement fails on the server and the client sees a normal error.
+      if (!isStatementFaultKind(fault.kind)) {
+        severAll();
+      }
     }
   };
 
@@ -153,14 +186,52 @@ export async function startFaultProxy(
 
   const hooks: RelayHooks = {
     isBlackholed: () => blackholed,
-    onExecute(sql, session) {
-      statementCount += 1;
-      return (
-        armed?.kind === "connection-loss" &&
-        commits.length === armed.commit - 1 &&
-        sql === armed.trigger &&
-        session.mayCommitWrites(sql)
-      );
+    beforeClientMessage(message, session) {
+      if (message.type === "Q" || message.type === "E") {
+        statementCount += 1;
+      }
+      if (armed === undefined || commits.length !== armed.commit - 1) {
+        return FORWARD;
+      }
+      const sql =
+        message.type === "Q" || message.type === "E"
+          ? session.peekExecution(message)
+          : message.type === "P"
+            ? session.peekPrepare(message)?.sql
+            : undefined;
+      if (sql === undefined || !session.mayCommitWrites(sql)) {
+        return FORWARD;
+      }
+
+      if (armed.kind === "connection-loss") {
+        if (
+          (message.type === "Q" || message.type === "E") &&
+          sql === armed.trigger
+        ) {
+          fire(armed);
+          return { action: "sever" };
+        }
+        return FORWARD;
+      }
+
+      if (isStatementFaultKind(armed.kind)) {
+        if (message.type === "Q" && sql === armed.trigger) {
+          const raw = encodeQuery(STATEMENT_FAULT_SQL[armed.kind]);
+          fire(armed);
+          return { action: "replace", raw, stripBindParameters: false };
+        }
+        if (message.type === "P" && sql === armed.trigger) {
+          const prepared = session.peekPrepare(message);
+          // A named statement can be executed again after the fault fired;
+          // substituting its SQL would keep failing every later execution.
+          if (prepared?.statement === "") {
+            const raw = encodeParse("", STATEMENT_FAULT_SQL[armed.kind]);
+            fire(armed);
+            return { action: "replace", raw, stripBindParameters: true };
+          }
+        }
+      }
+      return FORWARD;
     },
     onCommit(transaction) {
       const record: CommitRecord = {
@@ -172,7 +243,7 @@ export async function startFaultProxy(
       commits.push(record);
       return (
         armed !== undefined &&
-        armed.kind !== "connection-loss" &&
+        (armed.kind === "crash" || armed.kind === "ambiguous-commit") &&
         record.index === armed.commit
       );
     },
@@ -288,10 +359,24 @@ export function takesBlockingLock(tag: string, sql: string): boolean {
   return false;
 }
 
+type ClientMessageDecision =
+  | { readonly action: "forward" }
+  | { readonly action: "sever" }
+  | {
+      readonly action: "replace";
+      readonly raw: Buffer;
+      readonly stripBindParameters: boolean;
+    };
+
+const FORWARD: ClientMessageDecision = { action: "forward" };
+
 interface RelayHooks {
   isBlackholed(): boolean;
-  /** Returns true when the fault must strike before this statement is sent. */
-  onExecute(sql: string, session: SessionTracker): boolean;
+  /** Decides how to relay a client message, before the tracker records it. */
+  beforeClientMessage(
+    message: WireMessage,
+    session: SessionTracker,
+  ): ClientMessageDecision;
   /** Returns true when the fault must strike before the client hears of this commit. */
   onCommit(transaction: CommittedTransaction): boolean;
   onStatement(tag: string, sql: string): void;
@@ -310,6 +395,8 @@ class RelayedConnection {
   readonly #fromClient = new MessageReader("client");
   readonly #fromServer = new MessageReader("server");
   #severed = false;
+  /** The next Bind belongs to a substituted unnamed statement. */
+  #stripNextBind = false;
 
   constructor(client: Socket, upstream: Socket, hooks: RelayHooks) {
     this.#client = client;
@@ -405,15 +492,27 @@ class RelayedConnection {
         this.#client.write("N");
         continue;
       }
-      // Decide before recording, so in-flight state excludes this statement.
-      const sql = this.#tracker.peekExecution(message);
-      if (sql !== undefined && this.#hooks.onExecute(sql, this.#tracker)) {
+      const decision = this.#hooks.beforeClientMessage(message, this.#tracker);
+      if (decision.action === "sever") {
         // Nothing from this point on reaches the server.
-        this.#hooks.strike();
         return [];
       }
+      if (decision.action === "replace") {
+        this.#tracker.onClientMessage(message);
+        output.push(decision.raw);
+        this.#stripNextBind = decision.stripBindParameters;
+        continue;
+      }
+      if (message.type === "P" || message.type === "S") {
+        this.#stripNextBind = false;
+      }
       this.#tracker.onClientMessage(message);
-      output.push(message.raw);
+      if (message.type === "B" && this.#stripNextBind) {
+        this.#stripNextBind = false;
+        output.push(bindWithoutParameters(message));
+      } else {
+        output.push(message.raw);
+      }
     }
     return output;
   }

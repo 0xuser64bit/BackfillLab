@@ -69,9 +69,10 @@ that moment reproducible.
    connected through a PostgreSQL wire-protocol proxy that counts commits:
    - **fault trials** strike at a chosen commit: `crash` (SIGKILL after the
      commit is durable), `ambiguous-commit` (connections dropped after the
-     commit, before the client hears back) or `connection-loss` (dropped just
-     before the commit). The backfill is then restarted, as your job runner
-     would;
+     commit, before the client hears back), `connection-loss` (dropped just
+     before the commit), `statement-timeout` or `lock-timeout` (the batch's
+     first write fails with PostgreSQL's own error). The backfill is then
+     restarted, as your job runner would;
    - **rerun** runs the finished backfill again: nothing should change;
    - **concurrent** runs application statements alongside the backfill.
 4. **Verify each trial deterministically:** compare every table with the
@@ -98,7 +99,7 @@ git clone https://github.com/0xuser64bit/BackfillLab.git
 cd BackfillLab
 pnpm install --frozen-lockfile
 pnpm dev doctor          # checks Node.js and that Docker can start PostgreSQL
-pnpm dev run examples    # 8 scenarios, 73 trials, about 10 seconds
+pnpm dev run examples    # 10 scenarios, 93 trials, about 15 seconds
 ```
 
 To use it on your own project, build and pack it, then install the tarball
@@ -173,7 +174,7 @@ the job summary automatically. See [Running in CI](docs/guide/ci.md).
 
 ## Examples
 
-[`examples/`](examples/README.md) holds four realistic backfills, each as a
+[`examples/`](examples/README.md) holds five realistic backfills, each as a
 broken version and a fixed one. BackfillLab fails every broken one for the
 reason it demonstrates and passes every fixed one:
 
@@ -182,7 +183,8 @@ reason it demonstrates and passes every fixed one:
 | [prices-to-cents](examples/prices-to-cents) | Checkpoint saved in a separate transaction | crash, ambiguous commit | Idempotent conversion into a new column |
 | [email-normalize](examples/email-normalize) | `OFFSET` pagination over rows it changes | the clean run | Keyset pagination |
 | [wallet-cents](examples/wallet-cents) | Read, convert in the app, write back | concurrent writes | Conversion inside the `UPDATE` |
-| [welcome-credits](examples/welcome-credits) | Insert credits, then flag users in another transaction | crash, ambiguous commit, connection loss | One statement plus a unique index |
+| [welcome-credits](examples/welcome-credits) | Insert credits, then flag users in another transaction | crash, ambiguous commit, connection loss, statement/lock timeouts | One statement plus a unique index |
+| [silent-skip](examples/silent-skip) | Swallow a failed batch statement and advance the cursor | statement timeout, lock timeout | Let the error stop the run so it restarts |
 
 ## Safety
 
@@ -203,6 +205,9 @@ BackfillLab is precise about what it can see, and its reports say so:
 - Faults strike at write commits it observes on the wire: a backfill whose
   writes happen inside a function called with `SELECT` cannot be
   interrupted between them, and the run fails with `SCENARIO_WRITES_NOT_SEEN`.
+- Statement-error faults substitute the targeted simple query or unnamed
+  extended-protocol statement. A named server-side prepared statement is
+  left untouched, and the trial reports the fault as not reached.
 - Only PostgreSQL is supported, in Docker. Each trial copies the template
   database, so scenarios should use small synthetic datasets (thousands of
   rows, not millions).

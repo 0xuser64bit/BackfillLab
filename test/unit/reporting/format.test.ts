@@ -64,6 +64,14 @@ describe("describeTrial", () => {
       faultTrial("connection-loss", 4),
     ],
     [
+      "statement cancelled by statement timeout at commit 2, 1 restart",
+      faultTrial("statement-timeout", 2),
+    ],
+    [
+      "statement cancelled by lock timeout at commit 3, 1 restart",
+      faultTrial("lock-timeout", 3),
+    ],
+    [
       "process killed after commit 9: never reached (the backfill made 5 commits)",
       notReachedTrial("crash", 9),
     ],
