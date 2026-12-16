@@ -20,13 +20,14 @@ Copy `report.html` here and check it for anything personal before committing.
 
 ## Deploy
 
+The Vercel project's Root Directory is `site`, so pushes to `main` deploy
+these two pages with no build step. Deploy manually from the repository root:
+
 ```bash
-cd site
-vercel deploy --prod
+vercel deploy --prod -p backfilllab
 ```
 
-The first `vercel` command links the folder to the `backfilllab` project
-and writes local state that is git-ignored and never uploaded
-(`.vercelignore`). `vercel.json` sets a strict Content Security Policy: the
-page and the report are self-contained, load nothing from other origins and
-send no requests.
+`.vercelignore` keeps local Vercel state and environment files (the CLI writes
+a token to one when the project is linked) out of uploads. `vercel.json` sets a
+strict Content Security Policy: the page and the report are self-contained,
+load nothing from other origins and send no requests.
