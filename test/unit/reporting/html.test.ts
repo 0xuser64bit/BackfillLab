@@ -191,6 +191,15 @@ describe("renderHtml", () => {
     );
   });
 
+  it("keeps scenario navigation targets touch-sized when they wrap", () => {
+    const html = renderHtml(failing());
+
+    expect(html).toMatch(/\.scenario-chip\{[^}]*min-height:24px/);
+    expect(html).toMatch(
+      /\.scenario-chip\{border-bottom:0;padding:3px 0;min-height:24px/,
+    );
+  });
+
   it("places one mark per fault trial on the commit grid", () => {
     const html = renderHtml(
       report(
