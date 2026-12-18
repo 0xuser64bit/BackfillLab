@@ -828,6 +828,17 @@ figure{margin:0}
       return false;
     }
   };
+  const timers=new WeakMap();
+  const show=(button,label,message,delay)=>{
+    button.textContent=label;
+    announce(message);
+    const previous=timers.get(button);
+    if(previous){clearTimeout(previous)}
+    timers.set(button,setTimeout(()=>{
+      button.textContent=button.dataset.label||"Copy";
+      timers.delete(button);
+    },delay));
+  };
   document.addEventListener("click",(event)=>{
     const button=event.target?.closest?.("button.copy");
     if(!button){return}
@@ -835,18 +846,11 @@ figure{margin:0}
     const pre=block?.querySelector("pre");
     if(!pre){return}
     const text=pre.textContent.replace(/\s+$/,"");
-    const original=button.textContent;
-    const reset=()=>{button.textContent=original};
-    const copied=()=>{
-      button.textContent="Copied";
-      announce("Copied to clipboard");
-      setTimeout(reset,1500);
-    };
+    if(!button.dataset.label){button.dataset.label=button.textContent}
+    const copied=()=>show(button,"Copied","Copied to clipboard",1500);
     const fallback=()=>{
       const selected=selectCode(pre);
-      button.textContent=selected?"Selected":"Copy failed";
-      announce(selected?"Code selected; copy it with your keyboard":"Copy failed; select the code manually");
-      setTimeout(reset,1800);
+      show(button,selected?"Selected":"Copy failed",selected?"Code selected; copy it with your keyboard":"Copy failed; select the code manually",1800);
     };
     if(navigator.clipboard?.writeText){
       navigator.clipboard.writeText(text).then(copied,fallback);
