@@ -200,6 +200,15 @@ describe("renderHtml", () => {
     );
   });
 
+  it("contains wide diff tables without overflowing narrow screens", () => {
+    const html = renderHtml(failing());
+
+    expect(html).toMatch(/\.invariants li\{min-width:0\}/);
+    expect(html).toMatch(
+      /\.table-scroll\{overflow-x:auto;min-width:0;max-width:100%/,
+    );
+  });
+
   it("places one mark per fault trial on the commit grid", () => {
     const html = renderHtml(
       report(

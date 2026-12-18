@@ -649,7 +649,7 @@ body.only-failing tr.trial.passed,body.only-failing tr.details.passed{display:no
 h4{margin:16px 0 6px;font:600 9.5px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
 .fault-trigger{margin:4px 0 0;font-size:12px;color:var(--ink-2)}
 .fault-trigger code{white-space:pre-wrap;word-break:break-word}
-.table-scroll{overflow-x:auto}
+.table-scroll{overflow-x:auto;min-width:0;max-width:100%}
 .diff{width:100%;min-width:560px;border-collapse:collapse;font-size:12px;margin:4px 0}
 .diff th{text-align:left;padding:4px 8px;border-bottom:1px solid var(--rule-strong);font:600 9px/1.3 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
 .diff td{padding:5px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
@@ -659,6 +659,7 @@ h4{margin:16px 0 6px;font:600 9.5px/1.4 var(--font-mono);letter-spacing:.08em;te
 .null{color:var(--ink-3);font:400 10px var(--font-mono);letter-spacing:.04em}
 .muted{color:var(--ink-3)}
 .invariants{list-style:none;padding:0;margin:4px 0 0;display:grid;gap:12px}
+.invariants li{min-width:0}
 .invariant-head{font-size:12.5px;line-height:1.5}
 .change{display:grid;gap:3px;margin-top:5px}
 .change div{display:grid;grid-template-columns:48px minmax(0,1fr);gap:7px;align-items:baseline}
