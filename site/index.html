@@ -811,10 +811,12 @@ figure{margin:0}
 <script>
 (() => {
   const status=document.getElementById("copy-status");
+  let announcementTimer;
   const announce=(text)=>{
     if(!status){return}
+    clearTimeout(announcementTimer);
     status.textContent="";
-    setTimeout(()=>{status.textContent=text},30);
+    announcementTimer=setTimeout(()=>{status.textContent=text},30);
   };
   const selectCode=(pre)=>{
     try{

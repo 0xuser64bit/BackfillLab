@@ -135,6 +135,62 @@ describe("renderHtml", () => {
     expect(html).toContain("Code selected; copy it with your keyboard");
   });
 
+  it("keeps the expand-all control in sync with the details it toggles", () => {
+    const html = renderHtml(failing());
+
+    expect(html).toContain(
+      'document.querySelectorAll("details").forEach(function(d){d.addEventListener("toggle",syncToggle)})',
+    );
+  });
+
+  it("makes horizontally scrollable diff tables reachable by keyboard", () => {
+    const html = renderHtml(failing());
+
+    expect(html).toContain('class="table-scroll" tabindex="0" role="region"');
+    expect(html).toContain("Diff table; scrolls horizontally");
+  });
+
+  it("gives hint trial links a touch-sized target", () => {
+    const html = renderHtml(failing());
+
+    expect(html).toMatch(/\.hint \.trials a\{[^}]*min-height:24px/);
+  });
+
+  it("stores the stable copy label before any clipboard result settles", () => {
+    const html = renderHtml(failing());
+
+    expect(html).toContain(
+      'if(!b.getAttribute("data-label")){b.setAttribute("data-label",b.textContent)}',
+    );
+    expect(html).toContain("clearTimeout(timers.get(b))");
+  });
+
+  it("does not let a prior announcement overwrite a newer one", () => {
+    const html = renderHtml(failing());
+
+    expect(html).toContain("clearTimeout(announcementTimer)");
+  });
+
+  it("keeps fragment targets unique when scenario names collide", () => {
+    const html = renderHtml(
+      report(scenario({ name: "A B" }), scenario({ name: "A-B" })),
+    );
+    const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
+    const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
+
+    expect(ids).toContain("a-b");
+    expect(ids).toContain("a-b-2");
+    expect(duplicates).toEqual([]);
+  });
+
+  it("exposes the expand-all state to assistive technology", () => {
+    const html = renderHtml(failing());
+
+    expect(html).toContain(
+      '<button type="button" class="toggle-details" id="toggle-details" aria-expanded="false">Expand all</button>',
+    );
+  });
+
   it("places one mark per fault trial on the commit grid", () => {
     const html = renderHtml(
       report(
