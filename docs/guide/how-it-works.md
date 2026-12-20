@@ -98,6 +98,18 @@ try more positions.
   inside a function called with `SELECT` are invisible to it; if a backfill
   changes data without any visible write, the run fails with
   `SCENARIO_WRITES_NOT_SEEN` rather than passing vacuously.
+- **Some row counts are unknown.** Rows per commit come from PostgreSQL's
+  command tags. A data-modifying CTE reports at most the rows of its final
+  statement, and `TRUNCATE`, `CLUSTER`, `CALL`, `DO` and `REFRESH
+  MATERIALIZED VIEW` report none, so a commit containing one has an unknown
+  row count and its reported rows are a lower bound. `maxRowsPerCommit`
+  fails such a commit when the lower bound is already over the limit and
+  otherwise skips it rather than guessing; the report notes how many of the
+  clean run's commits it could not check, and row totals that include a
+  lower bound say "at least". `CREATE TABLE … AS`, `CREATE MATERIALIZED
+  VIEW … AS` and `SELECT … INTO` report exactly the rows they insert. Rows
+  written by triggers are never counted, and `ALTER TABLE … ALTER COLUMN …
+  TYPE`, which rewrites a table, is counted as 0 rows like other `ALTER`.
 - **Statement-error faults and named prepared statements.** They substitute
   the targeted simple query or unnamed extended-protocol statement. A named
   server-side prepared statement is left untouched, and its fault is

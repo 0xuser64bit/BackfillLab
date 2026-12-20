@@ -797,6 +797,204 @@ describe("runScenario", () => {
     ]);
   });
 
+  it("notes, once, the commits maxRowsPerCommit could not check, and passes rather than guessing", async () => {
+    // Each batch of 10 rows is one data-modifying CTE: PostgreSQL tags it
+    // SELECT 1, with no count of the rows its UPDATE wrote. Idempotent, so
+    // restarts after faults cannot change the result.
+    const cteBackfill = [
+      "import pg from 'pg';",
+      "const client = new pg.Client({ connectionString: process.env.DATABASE_URL });",
+      "await client.connect();",
+      "let lastId = 0;",
+      "for (;;) {",
+      "  const { rows } = await client.query('WITH u AS (UPDATE products SET price = id * 125 WHERE id IN (SELECT id FROM products WHERE id > $1 ORDER BY id LIMIT 10) RETURNING id) SELECT count(*)::int AS n, max(id) AS last FROM u', [lastId]);",
+      "  if (rows[0].n === 0) break;",
+      "  lastId = rows[0].last;",
+      "}",
+      "await client.end();",
+    ].join("\n");
+    const result = await run(
+      scenario({
+        faults: { ...scenario().faults, trials: 2 },
+        rerun: true,
+        backfill: backfill({}, [
+          execPath,
+          "--input-type=module",
+          "--eval",
+          cteBackfill,
+        ]),
+        limits: {
+          maxRowsPerCommit: 5,
+          maxTransactionDurationMs: undefined,
+          forbidBlockingLocks: false,
+        },
+      }),
+    );
+
+    // 30 products: three batches, then a fourth CTE that updates nothing
+    // but is still a write statement, so still a write commit. One note,
+    // though four trials repeat the commits.
+    expect(result.notes).toEqual([
+      expect.stringMatching(
+        /^maxRowsPerCommit could not check any of the clean run's 4 write commits: they wrote through statements whose row counts PostgreSQL does not fully report/,
+      ),
+    ]);
+    // The 10-row commits would break the limit of 5 if counted: no failure
+    // is invented, and none is hidden behind a made-up count either.
+    expect(result.passed).toBe(true);
+    expect(result.trials.map((trial) => trial.id)).toEqual(
+      expect.arrayContaining(["clean", "rerun"]),
+    );
+    expect(result.trials.length).toBe(4);
+    const [clean] = result.trials;
+    expect(clean?.failures).toEqual([]);
+    expect(clean?.execution).toEqual(
+      expect.objectContaining({
+        commits: 4,
+        rowsWritten: 0,
+        largestCommit: 0,
+        uncountedCommits: 4,
+      }),
+    );
+  });
+
+  it("checks maxRowsPerCommit against the lower bounds of uncounted commits and notes those it could not check", async () => {
+    // Three batches of 10 products, each written so that PostgreSQL does
+    // not report every row it wrote.
+    const mixedBackfill = [
+      "import pg from 'pg';",
+      "const client = new pg.Client({ connectionString: process.env.DATABASE_URL });",
+      "await client.connect();",
+      // A data-modifying CTE that ends in SELECT: tagged SELECT 1.
+      "await client.query('WITH u AS (UPDATE products SET price = id * 125 WHERE id BETWEEN 1 AND 10 RETURNING id) SELECT count(*) FROM u');",
+      // UPDATE 10, then a DO block, whose rows are never reported: the 10
+      // rows are a lower bound, and already over the limit.
+      "await client.query('BEGIN');",
+      "await client.query('UPDATE products SET price = id * 125 WHERE id BETWEEN 11 AND 20');",
+      "await client.query('DO $$ BEGIN END $$');",
+      "await client.query('COMMIT');",
+      // A data-modifying CTE that ends in INSERT: tagged INSERT 0 1, the
+      // final statement's row only, after its UPDATE wrote 10.
+      "await client.query('WITH u AS (UPDATE products SET price = id * 125 WHERE id BETWEEN 21 AND 30 RETURNING id) INSERT INTO audit (batch, n) SELECT 3, count(*) FROM u ON CONFLICT (batch) DO UPDATE SET n = excluded.n');",
+      "await client.end();",
+    ].join("\n");
+    const result = await run(
+      scenario({
+        schema: [
+          {
+            kind: "sql",
+            sql: `${PRODUCTS} CREATE TABLE audit (batch integer PRIMARY KEY, n integer NOT NULL);`,
+            source: "inline SQL",
+          },
+        ],
+        faults: { ...scenario().faults, trials: 2 },
+        rerun: false,
+        backfill: backfill({}, [
+          execPath,
+          "--input-type=module",
+          "--eval",
+          mixedBackfill,
+        ]),
+        limits: {
+          maxRowsPerCommit: 5,
+          maxTransactionDurationMs: undefined,
+          forbidBlockingLocks: false,
+        },
+      }),
+    );
+
+    // The mixed commit failed the limit, so only the two CTEs went
+    // unchecked; the failing clean run stops the other trials.
+    expect(result.notes).toEqual([
+      // The wording is unit-tested; here only the counts matter.
+      expect.stringMatching(
+        /^maxRowsPerCommit could not check 2 of the clean run's 3 write commits: .* The other 1 was checked\.$/,
+      ),
+      "No other trials ran because the clean run already fails its checks: fix that first, then interruptions can be judged.",
+    ]);
+    expect(result.passed).toBe(false);
+    const [clean] = result.trials;
+    expect(clean?.id).toBe("clean");
+    expect(clean?.failures).toEqual([
+      {
+        check: "limit",
+        message:
+          "1 commit wrote more than 5 rows (largest: commit 2 with at least 10 rows)",
+      },
+    ]);
+    // Lower bounds, never passed off as exact: 0 + 10 + 1 reported rows.
+    expect(clean?.execution).toEqual(
+      expect.objectContaining({
+        commits: 3,
+        rowsWritten: 11,
+        largestCommit: 10,
+        uncountedCommits: 3,
+      }),
+    );
+  });
+
+  it("counts the rows CREATE TABLE ... AS, CREATE MATERIALIZED VIEW ... AS and SELECT ... INTO report", async () => {
+    const createBackfill = [
+      "import pg from 'pg';",
+      "const client = new pg.Client({ connectionString: process.env.DATABASE_URL });",
+      "await client.connect();",
+      "const tags = [];",
+      "for (const sql of [",
+      "  'CREATE TABLE IF NOT EXISTS cheap AS SELECT * FROM products WHERE id <= 12',",
+      "  'CREATE MATERIALIZED VIEW IF NOT EXISTS pricey AS SELECT id FROM products WHERE id > 23',",
+      "  'DROP TABLE IF EXISTS middle',",
+      "  'SELECT * INTO middle FROM products WHERE id BETWEEN 13 AND 15',",
+      "]) {",
+      "  const result = await client.query(sql);",
+      "  tags.push(result.command + ' ' + result.rowCount);",
+      "}",
+      "process.stdout.write(tags.join(','));",
+      "await client.end();",
+    ].join("\n");
+    const result = await run(
+      scenario({
+        faults: { ...scenario().faults, trials: 0 },
+        rerun: false,
+        invariants: [],
+        backfill: backfill({}, [
+          execPath,
+          "--input-type=module",
+          "--eval",
+          createBackfill,
+        ]),
+        limits: {
+          maxRowsPerCommit: 10,
+          maxTransactionDurationMs: undefined,
+          forbidBlockingLocks: false,
+        },
+      }),
+    );
+
+    const [clean] = result.trials;
+    // Real PostgreSQL tags each with SELECT and the rows it inserted.
+    expect(clean?.execution.attempts[0]?.result.stdout).toBe(
+      "SELECT 12,SELECT 7,DROP null,SELECT 3",
+    );
+    // All counted, so the 12-row CREATE TABLE ... AS breaks the limit and
+    // no note says a commit went unchecked.
+    expect(result.notes.join("\n")).not.toContain("maxRowsPerCommit");
+    expect(clean?.failures).toEqual([
+      {
+        check: "limit",
+        message:
+          "1 commit wrote more than 10 rows (largest: commit 1 with 12 rows)",
+      },
+    ]);
+    expect(clean?.execution).toEqual(
+      expect.objectContaining({
+        commits: 4,
+        rowsWritten: 22,
+        largestCommit: 12,
+        uncountedCommits: 0,
+      }),
+    );
+  });
+
   it("fails a backfill whose transaction stays open longer than maxTransactionDurationMs", async () => {
     const result = await run(
       scenario({

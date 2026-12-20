@@ -34,9 +34,21 @@ export interface TrialResult {
     readonly outcome: ExecutionOutcome;
     readonly attempts: readonly AttemptRecord[];
     readonly commits: number;
+    /**
+     * Rows written, as PostgreSQL reported them: exact when
+     * `uncountedCommits` is 0, otherwise a lower bound.
+     */
     readonly rowsWritten: number;
-    /** Most rows written by one commit. */
+    /**
+     * Most rows written by one commit: exact when `uncountedCommits` is 0,
+     * otherwise a lower bound.
+     */
     readonly largestCommit: number;
+    /**
+     * Commits with a write whose row count PostgreSQL does not fully report
+     * (for example a data-modifying CTE); each adds only the rows reported.
+     */
+    readonly uncountedCommits: number;
     readonly durationMs: number;
   };
   /** Comparison with the clean run; undefined when not compared. */

@@ -18,6 +18,8 @@ describe("buildReport", () => {
       scenario({
         trials: [
           trial({
+            // Nonzero, so a report that dropped the real count would show.
+            execution: { uncountedCommits: 2 },
             stateSkipped:
               "this is the clean run every other trial is compared with",
             invariants: [
@@ -38,6 +40,7 @@ describe("buildReport", () => {
       commits: 5,
       rowsWritten: 34,
       largestCommit: 11,
+      uncountedCommits: 0,
       durationMs: 150,
       attempts: [
         {
@@ -100,7 +103,7 @@ describe("buildReport", () => {
               failures: [],
               reproduce:
                 "backfilllab run backfills/prices.scenario.ts --seed 42 --trial clean",
-              execution,
+              execution: { ...execution, uncountedCommits: 2 },
               stateSkipped:
                 "this is the clean run every other trial is compared with",
               invariants: [

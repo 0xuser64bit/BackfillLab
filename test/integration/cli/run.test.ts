@@ -191,6 +191,13 @@ const EXAMPLE_CHECKS: Record<
         "prices-to-cents (new column, idempotent)",
       );
       expect(newColumn.passed).toBe(true);
+      // Each batch is a data-modifying CTE tagged SELECT 1: its
+      // maxRowsPerCommit cannot be checked, and the report says so.
+      expect(newColumn.notes).toEqual([
+        expect.stringMatching(
+          /^maxRowsPerCommit could not check any of the clean run's \d+ write commits: they wrote through statements whose row counts PostgreSQL does not fully report \(data-modifying CTEs/,
+        ),
+      ]);
       // --exhaustive: every kind of fault at every commit of the clean run.
       const commits =
         newColumn.trials.find((trial) => trial.kind === "clean")?.execution
@@ -291,6 +298,9 @@ const EXAMPLE_CHECKS: Record<
       );
       expect(cleanBatched?.execution.commits).toBe(10);
       expect(cleanBatched?.execution.largestCommit).toBe(250);
+      // Plain UPDATEs report their rows: every commit was checked.
+      expect(cleanBatched?.execution.uncountedCommits).toBe(0);
+      expect(batchedUpdates.notes.join("\n")).not.toContain("maxRowsPerCommit");
       // No blocking lock was taken, whatever the limits say: observed
       // directly.
       expect(cleanBatched?.observations.blockingLocks).toEqual([]);

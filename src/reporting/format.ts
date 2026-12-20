@@ -19,7 +19,7 @@ export function describeTrial(trial: TrialReport): string {
   const restarted = restarts > 0 ? `, ${plural(restarts, "restart")}` : "";
   switch (trial.kind) {
     case "clean":
-      return `clean run: ${plural(trial.execution.commits, "commit")}, ${plural(trial.execution.rowsWritten, "row")} written`;
+      return `clean run: ${plural(trial.execution.commits, "commit")}, ${describeRows(trial.execution)}`;
     case "rerun":
       return `second run on the finished result: ${plural(trial.execution.commits, "commit")}`;
     case "concurrent": {
@@ -38,6 +38,21 @@ export function describeTrial(trial: TrialReport): string {
       return `${FAULT_PHRASES[fault.kind]} ${fault.commit}${restarted}`;
     }
   }
+}
+
+/** Rows written; a lower bound says "at least" and why. */
+function describeRows({
+  rowsWritten,
+  uncountedCommits,
+}: TrialReport["execution"]): string {
+  if (uncountedCommits === 0) {
+    return `${plural(rowsWritten, "row")} written`;
+  }
+  const rows =
+    rowsWritten === 0
+      ? "rows written unknown"
+      : `at least ${plural(rowsWritten, "row")} written`;
+  return `${rows} (${plural(uncountedCommits, "commit")} with an unknown row count)`;
 }
 
 /** One line per differing table, for example "public.products: 10 changed (10 diverged)". */

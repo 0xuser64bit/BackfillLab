@@ -58,6 +58,7 @@ export function trial(overrides: TrialOverrides = {}): TrialResult {
       commits: 5,
       rowsWritten: 34,
       largestCommit: 11,
+      uncountedCommits: 0,
       durationMs: 150,
       ...execution,
     },

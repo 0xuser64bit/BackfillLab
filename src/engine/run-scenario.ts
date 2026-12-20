@@ -252,6 +252,13 @@ async function runPhases(
   const calibration = settledValue(runs[1]);
   options.signal?.throwIfAborted();
   const notes: string[] = [];
+  // Once per scenario, from the clean run every other trial is compared
+  // with: trials repeat its statements, and the count stays independent of
+  // the trial budget.
+  const uncounted = uncountedCommitsNote(scenario, baseline.commits);
+  if (uncounted !== undefined) {
+    notes.push(uncounted);
+  }
 
   if (baseline.outcome !== "completed") {
     const clean = await verifyClean(baseline, baselineDatabase);
@@ -697,10 +704,6 @@ async function verifyExecution(input: {
   }
 
   const statistics = execution.statistics;
-  const largestCommit = Math.max(
-    0,
-    ...execution.commits.map((commit) => commit.rowsWritten),
-  );
   return {
     id: input.id,
     kind: input.kind,
@@ -724,12 +727,7 @@ async function verifyExecution(input: {
     execution: {
       outcome: execution.outcome,
       attempts: execution.attempts,
-      commits: execution.commits.length,
-      rowsWritten: execution.commits.reduce(
-        (sum, commit) => sum + commit.rowsWritten,
-        0,
-      ),
-      largestCommit,
+      ...summarizeCommits(execution.commits),
       durationMs: execution.durationMs,
     },
     ...(state === undefined ? {} : { state }),
@@ -749,7 +747,68 @@ async function verifyExecution(input: {
   };
 }
 
-/** Checks the scenario's limits against one execution's observed commits. */
+/**
+ * Commit and row totals for a trial. An uncounted commit adds the rows
+ * PostgreSQL did report for it, a lower bound: the totals are exact only
+ * when `uncountedCommits` is 0, and a lower bound otherwise.
+ */
+export function summarizeCommits(
+  commits: readonly CommitRecord[],
+): Pick<
+  TrialResult["execution"],
+  "commits" | "rowsWritten" | "largestCommit" | "uncountedCommits"
+> {
+  return {
+    commits: commits.length,
+    rowsWritten: commits.reduce((sum, commit) => sum + commit.rowsWritten, 0),
+    largestCommit: Math.max(0, ...commits.map((commit) => commit.rowsWritten)),
+    uncountedCommits: commits.filter((commit) => !commit.rowCountKnown).length,
+  };
+}
+
+const UNCOUNTED_WRITES =
+  "statements whose row counts PostgreSQL does not fully report (data-modifying CTEs, TRUNCATE, CLUSTER, CALL, DO or REFRESH MATERIALIZED VIEW)";
+
+/**
+ * Says that `maxRowsPerCommit` could not check some of the clean run's
+ * commits, or undefined when it checked them all (or is not set). An
+ * uncounted commit whose lower bound already breaks the limit was checked:
+ * it failed.
+ */
+export function uncountedCommitsNote(
+  scenario: Pick<Scenario, "limits">,
+  commits: readonly CommitRecord[],
+): string | undefined {
+  const limit = scenario.limits.maxRowsPerCommit;
+  if (limit === undefined) {
+    return undefined;
+  }
+  const unchecked = commits.filter(
+    (commit) => !commit.rowCountKnown && commit.rowsWritten <= limit,
+  ).length;
+  if (unchecked === 0) {
+    return undefined;
+  }
+  const total = commits.length;
+  const [who, them] = unchecked === 1 ? ["it", "it"] : ["they", "them"];
+  const reason = `${who} wrote through ${UNCOUNTED_WRITES}, and the rows reported for ${them} stay within the limit.`;
+  if (unchecked === total) {
+    const which =
+      total === 1
+        ? "the clean run's only write commit"
+        : `any of the clean run's ${total} write commits`;
+    return `maxRowsPerCommit could not check ${which}: ${reason}`;
+  }
+  const checked = total - unchecked;
+  return `maxRowsPerCommit could not check ${unchecked} of the clean run's ${total} write commits: ${reason} The other ${checked} ${checked === 1 ? "was" : "were"} checked.`;
+}
+
+/**
+ * Checks the scenario's limits against one execution's observed commits.
+ * `maxRowsPerCommit` compares every commit's rows; for an uncounted commit
+ * they are a lower bound, so going over the limit is still a certain
+ * failure.
+ */
 export function checkLimits(
   scenario: Pick<Scenario, "limits">,
   execution: Pick<BackfillExecution, "commits" | "statistics">,
@@ -768,9 +827,10 @@ export function checkLimits(
       undefined,
     );
     if (largest !== undefined) {
+      const atLeast = largest.rowCountKnown ? "" : "at least ";
       failures.push({
         check: "limit",
-        message: `${over.length} ${over.length === 1 ? "commit" : "commits"} wrote more than ${limit} rows (largest: commit ${largest.index} with ${largest.rowsWritten} rows)`,
+        message: `${over.length} ${over.length === 1 ? "commit" : "commits"} wrote more than ${limit} rows (largest: commit ${largest.index} with ${atLeast}${largest.rowsWritten} rows)`,
       });
     }
   }

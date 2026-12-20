@@ -77,8 +77,12 @@ export interface TrialReport {
   readonly execution: {
     readonly outcome: TrialResult["execution"]["outcome"];
     readonly commits: number;
+    /** Rows written: exact when `uncountedCommits` is 0, else a lower bound. */
     readonly rowsWritten: number;
+    /** Most rows one commit wrote: exact when `uncountedCommits` is 0, else a lower bound. */
     readonly largestCommit: number;
+    /** Commits whose row count PostgreSQL does not fully report. */
+    readonly uncountedCommits: number;
     readonly durationMs: number;
     readonly attempts: readonly AttemptReport[];
   };
@@ -216,6 +220,7 @@ function scenarioReport(
         commits: trial.execution.commits,
         rowsWritten: trial.execution.rowsWritten,
         largestCommit: trial.execution.largestCommit,
+        uncountedCommits: trial.execution.uncountedCommits,
         durationMs: trial.execution.durationMs,
         attempts: trial.execution.attempts.map((attempt) => ({
           attempt: attempt.attempt,

@@ -54,6 +54,20 @@ describe("plural", () => {
 describe("describeTrial", () => {
   it.each<[string, TrialResult]>([
     ["clean run: 5 commits, 34 rows written", trial()],
+    [
+      "clean run: 5 commits, at least 34 rows written (2 commits with an unknown row count)",
+      trial({ execution: { uncountedCommits: 2 } }),
+    ],
+    [
+      "clean run: 5 commits, at least 34 rows written (1 commit with an unknown row count)",
+      trial({ execution: { uncountedCommits: 1 } }),
+    ],
+    [
+      "clean run: 5 commits, rows written unknown (5 commits with an unknown row count)",
+      trial({
+        execution: { rowsWritten: 0, largestCommit: 0, uncountedCommits: 5 },
+      }),
+    ],
     ["process killed after commit 3, 1 restart", faultTrial("crash", 3)],
     [
       "connections dropped after commit 2, 1 restart",

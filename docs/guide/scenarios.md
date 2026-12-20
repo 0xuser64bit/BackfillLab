@@ -210,6 +210,26 @@ compared as a multiset of its other columns.
 | `maxTransactionDurationMs: 5000` | One transaction stays open longer than this, from its first message to commit. |
 | `forbidBlockingLocks: true` | The backfill takes a lock that blocks reads or writes of a table (for example `LOCK TABLE` or most `ALTER TABLE` forms). |
 
+Rows are counted from the row counts PostgreSQL reports for `INSERT`,
+`UPDATE`, `DELETE`, `MERGE`, `COPY`, `CREATE TABLE … AS`, `CREATE
+MATERIALIZED VIEW … AS` and `SELECT … INTO`. Some writes report only part
+of their rows or none: a data-modifying CTE reports at most the rows of its
+final statement (`WITH u AS (UPDATE … RETURNING id) SELECT count(*) FROM u`
+reports none of the updated rows, and `WITH u AS (UPDATE … RETURNING id)
+INSERT INTO audit SELECT count(*) FROM u` reports only the one inserted
+row), and `TRUNCATE`, `CLUSTER`, `CALL`, `DO` and `REFRESH MATERIALIZED
+VIEW` report none. A commit containing one has an unknown row count, and the rows reported for
+it are a lower bound. `maxRowsPerCommit` still fails such a commit when its
+lower bound alone is over the limit (the message says "at least"); when the
+lower bound is within the limit it does not guess, and the report adds a
+note saying how many of the clean run's commits it could not check. The
+JSON report gives each trial's `uncountedCommits`; when it is not 0, the
+totals (`rowsWritten`, `largestCommit`) include the lower bounds and are
+lower bounds themselves, and the terminal says "at least". To have every
+batch checked, end the statement with the write itself and keep CTEs to
+reads (for example `WITH batch AS (SELECT …) UPDATE … FROM batch`), whose
+row count PostgreSQL reports in full.
+
 ## Reading a result
 
 | Verdict | Meaning |
