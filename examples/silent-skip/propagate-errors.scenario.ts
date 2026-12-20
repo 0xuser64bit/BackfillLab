@@ -1,7 +1,7 @@
 import type { ScenarioDefinition } from "backfilllab";
 
 export default {
-  name: "invoice-cents (propagated errors)",
+  name: "silent-skip (propagated errors)",
   description:
     "Converts invoice amounts to cents and lets a failed batch stop the run so it restarts.",
   schema: "schema.sql",

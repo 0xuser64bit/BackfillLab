@@ -144,7 +144,7 @@ const EXAMPLE_CHECKS: Record<
     check(report) {
       const swallowed = scenarioNamed(
         report,
-        "invoice-cents (swallowed batch errors)",
+        "silent-skip (swallowed batch errors)",
       );
       expect(swallowed.passed).toBe(false);
       expect(swallowed.trials.map((trial) => trial.id)[0]).toBe("clean");
@@ -168,7 +168,7 @@ const EXAMPLE_CHECKS: Record<
         "A failed statement was ignored",
       );
       expect(
-        scenarioNamed(report, "invoice-cents (propagated errors)").passed,
+        scenarioNamed(report, "silent-skip (propagated errors)").passed,
       ).toBe(true);
     },
   },

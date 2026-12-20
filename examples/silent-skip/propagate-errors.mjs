@@ -6,7 +6,7 @@ import pg from "pg";
 const batchSize = Number(process.env.BATCH_SIZE ?? "200");
 const client = new pg.Client({
   connectionString: process.env.DATABASE_URL,
-  application_name: "backfill-invoice-cents",
+  application_name: "backfill-silent-skip",
 });
 await client.connect();
 // Fail fast rather than queue behind application traffic: this backfill is

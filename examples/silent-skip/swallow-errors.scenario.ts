@@ -1,7 +1,7 @@
 import type { ScenarioDefinition } from "backfilllab";
 
 export default {
-  name: "invoice-cents (swallowed batch errors)",
+  name: "silent-skip (swallowed batch errors)",
   description:
     "Converts invoice amounts to cents and keeps going when a batch statement fails.",
   schema: "schema.sql",

@@ -13,7 +13,7 @@ the published file (stack traces from killed backfills include file paths):
 git clone https://github.com/0xuser64bit/BackfillLab.git /tmp/backfilllab
 cd /tmp/backfilllab
 pnpm install --frozen-lockfile
-pnpm dev run examples --seed 7 --html report.html   # exits 1: four examples fail on purpose
+pnpm dev run examples --seed 7 --html report.html   # exits 1: five examples fail on purpose
 ```
 
 Copy `report.html` here and check it for anything personal before committing.
