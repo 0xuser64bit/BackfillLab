@@ -125,7 +125,7 @@ as a dev dependency:
 pnpm build && pnpm pack                      # writes backfilllab-1.0.0.tgz
 cd ../your-project
 npm install --save-dev ../BackfillLab/backfilllab-1.0.0.tgz
-npx backfilllab init                         # writes backfills/example.scenario.ts
+npx backfilllab init                         # writes backfills/example.scenario.mts
 npx backfilllab run backfills
 ```
 

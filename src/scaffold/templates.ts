@@ -7,7 +7,7 @@ export const EXAMPLE_FILES: readonly {
   readonly content: string;
 }[] = [
   {
-    path: "example.scenario.ts",
+    path: "example.scenario.mts",
     content: `// A BackfillLab scenario: how to build the database, which command to run,
 // and what must be true afterwards. Run it with: npx backfilllab run
 //

@@ -47,7 +47,10 @@ Vitest 5 matches `-t` against the full name joined with `>`
 - **CLI behavior:** use `runCli()` from `test/support/cli.ts`, which runs the
   real program in-process with captured stdout/stderr. Its default
   `startServer` rejects, so a unit test can never start Docker by accident.
-  Spawn a child process only to test the entry point itself.
+  Spawn a child process only to test the entry point itself, or to load a
+  module the way Node.js does: Vitest ignores the nearest `package.json`'s
+  `"type"`, so `loadScenarioInNode()` (`test/support/load-in-node.ts`) loads
+  a scenario in real Node.js when that matters.
 - **End to end:** `test/integration/cli/` runs commands with
   `runCliOnTestServer()` (`test/support/cli-integration.ts`) on the shared
   test container, including every directory in `examples/`: a new example

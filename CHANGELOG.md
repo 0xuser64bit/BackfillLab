@@ -38,10 +38,12 @@ First release.
   fault timeline, row diffs, scenario navigation and the statement each
   fault struck on, JUnit XML and a Markdown summary, added to the GitHub
   Actions job summary automatically.
-- `backfilllab init`: writes an example scenario that passes.
+- `backfilllab init`: writes an example scenario that passes, as a `.mts`
+  file so it loads in CommonJS packages too.
 - `backfilllab doctor`: checks Node.js, Docker and the PostgreSQL image.
 - Scenario files in TypeScript or JavaScript, validated before anything
-  runs, with SQL or command setup steps.
+  runs, with SQL or command setup steps. A scenario that Node.js loads as
+  CommonJS fails with the rename or package.json change that fixes it.
 - Five example backfills in `examples/`, each in a broken and a fixed
   version.
 

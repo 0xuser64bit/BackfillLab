@@ -5,6 +5,11 @@ whose default export describes one backfill test. `backfilllab run` finds
 every scenario file below the directories it is given. Paths inside a
 scenario are relative to the scenario file.
 
+Scenario files use `export`, so Node.js must load them as ES modules. In a
+package whose `package.json` has no `"type": "module"` (`npm init` writes
+`"type": "commonjs"`), name them `*.scenario.mts`, which is always an ES
+module; `backfilllab init` does that for you.
+
 ```ts
 import type { ScenarioDefinition } from "backfilllab";
 

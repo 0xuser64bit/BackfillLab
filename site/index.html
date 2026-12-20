@@ -749,7 +749,7 @@ figure{margin:0}
 <span class="k">pnpm</span> build &amp;&amp; <span class="k">pnpm</span> pack   <span class="c"># writes a tarball in the repo root</span>
 <span class="k">cd</span> ../your-project
 <span class="k">npm</span> install -D ../BackfillLab/backfilllab-*.tgz pg
-<span class="k">npx</span> backfilllab init     <span class="c"># writes backfills/example.scenario.ts</span>
+<span class="k">npx</span> backfilllab init     <span class="c"># writes backfills/example.scenario.mts</span>
 <span class="k">npx</span> backfilllab run backfills</code></pre>
         </div>
         <p class="start-note">Exit code <code>0</code> means every scenario passed, <code>1</code> means a backfill failed or could not be tested, and <code>2</code> is invalid usage. The container and every database are removed afterwards.</p>

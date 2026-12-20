@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -7,6 +8,8 @@ import {
   discoverScenarioFiles,
   loadScenario,
 } from "../../../src/scenario/load.ts";
+import { loadScenarioInNode } from "../../support/load-in-node.ts";
+import { temporaryDirectory } from "../../support/temporary-directory.ts";
 
 const directory = mkdtempSync(path.join(tmpdir(), "bfl-load-"));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -56,7 +59,46 @@ describe("loadScenario", () => {
     ).rejects.toMatchObject({
       code: "SCENARIO_LOAD_FAILED",
       exitCode: 2,
+      // A plain syntax error is not a CommonJS problem.
+      message: expect.not.stringContaining("CommonJS"),
     });
+  });
+
+  it("says how to fix a scenario that Node.js loads as CommonJS", {
+    timeout: 30_000,
+  }, async () => {
+    // What `npm init --yes` writes: Node.js then loads .ts and .js files as
+    // CommonJS.
+    const cwd = await temporaryDirectory();
+    await writeFile(
+      path.join(cwd, "package.json"),
+      JSON.stringify({ type: "commonjs" }),
+    );
+    await writeFile(path.join(cwd, "schema.sql"), "CREATE TABLE t (id int);");
+    const scenario = `export default {
+        schema: "schema.sql",
+        backfill: { command: ["node", "backfill.mjs"] },
+      };`;
+    for (const extension of ["ts", "js", "mts"]) {
+      await writeFile(path.join(cwd, `plain.scenario.${extension}`), scenario);
+    }
+
+    for (const [file, renamed] of [
+      ["plain.scenario.ts", "plain.scenario.mts"],
+      ["plain.scenario.js", "plain.scenario.mjs"],
+    ] as const) {
+      await expect(loadScenarioInNode(file, cwd)).rejects.toMatchObject({
+        stderr: expect.stringMatching(
+          new RegExp(
+            `Node\\.js loaded it as CommonJS: rename it to ${renamed.replaceAll(".", "\\.")}, or add "type": "module" to your package\\.json\\.[\\s\\S]*SCENARIO_LOAD_FAILED`,
+          ),
+        ),
+      });
+    }
+    // The rename the message suggests is enough on its own.
+    await expect(loadScenarioInNode("plain.scenario.mts", cwd)).resolves.toBe(
+      "plain",
+    );
   });
 
   it("requires a default export", async () => {

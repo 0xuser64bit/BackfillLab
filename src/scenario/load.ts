@@ -33,7 +33,7 @@ export async function loadScenario(
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new BackfillLabError(
-      `Could not load scenario ${absolute}: ${reason}`,
+      `Could not load scenario ${absolute}: ${reason}${commonJsHint(absolute, reason)}`,
       { code: "SCENARIO_LOAD_FAILED", exitCode: ExitCode.Usage, cause: error },
     );
   }
@@ -49,6 +49,24 @@ export async function loadScenario(
     );
   }
   return validateScenario(definition, absolute);
+}
+
+/**
+ * Node.js loads `.ts` and `.js` files as CommonJS when the nearest
+ * package.json says `"type": "commonjs"` (as `npm init` writes), and then
+ * fails on `export`. Says how to fix that; empty for any other failure.
+ */
+function commonJsHint(file: string, reason: string): string {
+  const extension = path.extname(file);
+  const parsedAsCommonJs =
+    /Unexpected token 'export'|Cannot use import statement outside a module/.test(
+      reason,
+    );
+  if (!parsedAsCommonJs || (extension !== ".ts" && extension !== ".js")) {
+    return "";
+  }
+  const renamed = `${path.basename(file, extension)}.m${extension.slice(1)}`;
+  return `. Node.js loaded it as CommonJS: rename it to ${renamed}, or add "type": "module" to your package.json.`;
 }
 
 /**
