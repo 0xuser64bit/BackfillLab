@@ -111,11 +111,11 @@ git clone https://github.com/0xuser64bit/BackfillLab.git
 cd BackfillLab
 pnpm install --frozen-lockfile
 pnpm dev doctor          # checks Node.js and that Docker can start PostgreSQL
-pnpm dev run examples    # 10 scenarios, 93 trials, about 12 seconds
+pnpm dev run examples    # 12 scenarios, 113 trials, about 12 seconds
 ```
 
 The last command exits with code 1 on purpose: each example comes in a
-broken and a fixed version, so five scenarios fail and five pass. Add
+broken and a fixed version, so six scenarios fail and six pass. Add
 `--html report.html` to open the result in a browser.
 
 To use it on your own project, install the packaged CLI from the
@@ -191,7 +191,7 @@ the job summary automatically. See [Running in CI](docs/guide/ci.md).
 
 ## Examples
 
-[`examples/`](examples/README.md) holds five realistic backfills, each as a
+[`examples/`](examples/README.md) holds six realistic backfills, each as a
 broken version and a fixed one. BackfillLab fails every broken one for the
 reason it demonstrates and passes every fixed one:
 
@@ -202,6 +202,7 @@ reason it demonstrates and passes every fixed one:
 | [wallet-cents](examples/wallet-cents) | Read, convert in the app, write back | concurrent writes | Conversion inside the `UPDATE` |
 | [welcome-credits](examples/welcome-credits) | Insert credits, then flag users in another transaction | crash, ambiguous commit, connection loss, statement/lock timeouts | One statement plus a unique index |
 | [silent-skip](examples/silent-skip) | Swallow a failed batch statement and advance the cursor | statement timeout, lock timeout | Let the error stop the run so it restarts |
+| [archive-orders](examples/archive-orders) | Copy old orders to the archive, then delete them in another transaction | crash, ambiguous commit, connection loss, statement/lock timeouts | Delete and archive in one statement |
 
 ## Safety
 
