@@ -247,6 +247,70 @@ const EXAMPLE_CHECKS: Record<
       ).toBe(true);
     },
   },
+  "titles-to-slugs": {
+    options: [],
+    check(report) {
+      const lockThenUpdate = scenarioNamed(
+        report,
+        "titles-to-slugs (lock, then one UPDATE)",
+      );
+      expect(lockThenUpdate.passed).toBe(false);
+      // The data comes out right: every invariant holds, so the only
+      // failures are the limits, and because the clean run already fails
+      // its checks, no other trial runs.
+      expect(lockThenUpdate.trials.map((trial) => trial.id)).toEqual(["clean"]);
+      const [clean] = lockThenUpdate.trials;
+      expect(clean?.execution.outcome).toBe("completed");
+      expect(clean?.failures).toEqual([
+        {
+          check: "limit",
+          message: expect.stringContaining("commit 1 with 2500 rows"),
+        },
+        {
+          check: "limit",
+          message: expect.stringContaining("LOCK TABLE"),
+        },
+      ]);
+      expect(lockThenUpdate.notes.join("\n")).toContain(
+        "No other trials ran because the clean run already fails its checks",
+      );
+      expect(lockThenUpdate.hints.map((hint) => hint.title).sort()).toEqual(
+        ["Batches are too large", "It blocks the application"].sort(),
+      );
+
+      const batchedUpdates = scenarioNamed(
+        report,
+        "titles-to-slugs (batched updates)",
+      );
+      expect(batchedUpdates.passed).toBe(true);
+      // 2,500 articles in batches of 250: ten short commits of 250 rows
+      // each, within the same limits the locked version breaks. (The
+      // session SET and the final empty SELECT are not commits.)
+      const cleanBatched = batchedUpdates.trials.find(
+        (trial) => trial.kind === "clean",
+      );
+      expect(cleanBatched?.execution.commits).toBe(10);
+      expect(cleanBatched?.execution.largestCommit).toBe(250);
+      // No blocking lock was taken, whatever the limits say: observed
+      // directly.
+      expect(cleanBatched?.observations.blockingLocks).toEqual([]);
+      // Faults did strike between its batches, and it survived them.
+      const faultTrials = batchedUpdates.trials.filter(
+        (trial) => trial.kind === "fault",
+      );
+      expect(faultTrials.length).toBeGreaterThan(0);
+      for (const trial of faultTrials) {
+        expect(trial.fault?.struck).toBe(true);
+      }
+      expect(faultTrials.some((trial) => (trial.fault?.commit ?? 0) > 1)).toBe(
+        true,
+      );
+      expect(
+        batchedUpdates.trials.filter((trial) => trial.status === "passed")
+          .length,
+      ).toBe(batchedUpdates.trials.length);
+    },
+  },
   "wallet-cents": {
     options: [],
     check(report) {
