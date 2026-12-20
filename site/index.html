@@ -594,26 +594,28 @@ figure{margin:0}
         <span class="terminal-title">backfilllab run examples/prices-to-cents/in-place.scenario.ts --seed 7</span>
         <span class="terminal-kind">terminal · excerpt</span>
       </figcaption>
-<pre><span class="t-fail t-b">✗ FAIL</span>  <span class="t-b">prices-to-cents (in place, separate checkpoint)</span>  <span class="t-dim">· 10 trials · 1.3s</span>
-    <span class="t-pass">✓</span> clean               <span class="t-dim">clean run: 18 commits, 2009 rows written</span>
-    <span class="t-pass">✓</span> connection-loss@2   <span class="t-dim">connections dropped before commit 2, 1 restart</span>
-    <span class="t-fail">✗</span> ambiguous-commit@3  <span class="t-dim">connections dropped after commit 3, 1 restart</span>
-                          <span class="t-fail">the final state differs from the clean run in 1 table (public.products)</span>
-    <span class="t-fail">✗</span> crash@7             <span class="t-dim">process killed after commit 7, 1 restart</span>
-                          <span class="t-fail">the final state differs from the clean run in 1 table (public.products)</span>
-                          <span class="t-fail">invariant "prices are plausible (at most $1,000.00 in cents)" failed: 246 rows violate it</span>
-    <span class="t-pass">✓</span> rerun               <span class="t-dim">second run on the finished result: 2 commits</span>
+<pre><span class="t-fail t-b">✗ FAIL</span>  <span class="t-b">prices-to-cents (in place, separate checkpoint)</span>  <span class="t-dim">· 10 trials · 885ms</span>
+    <span class="t-pass">✓</span> clean                 <span class="t-dim">clean run: 18 commits, 2009 rows written</span>
+    <span class="t-pass">✓</span> crash@2               <span class="t-dim">process killed after commit 2, 1 restart</span>
+    <span class="t-fail">✗</span> ambiguous-commit@3    <span class="t-dim">connections dropped after commit 3, 1 restart</span>
+                            <span class="t-fail">the final state differs from the clean run in 1 table (public.products)</span>
+                            <span class="t-fail">invariant "prices are plausible (at most $1,000.00 in cents)" failed: 246 rows violate it</span>
+    <span class="t-fail">✗</span> statement-timeout@14  <span class="t-dim">statement cancelled by statement timeout at commit 14, 1 restart</span>
+                            <span class="t-fail">the final state differs from the clean run in 1 table (public.products)</span>
+    <span class="t-pass">✓</span> connection-loss@17    <span class="t-dim">connections dropped before commit 17, 1 restart</span>
+    <span class="t-pass">✓</span> rerun                 <span class="t-dim">second run on the finished result: 2 commits</span>
 
-  <span class="t-b">crash@7</span>
+  <span class="t-b">ambiguous-commit@3</span>
+    fault struck on: UPDATE products SET price = price * 100 WHERE id = ANY($1)
     public.products: 250 rows changed (250 changed differently)
-      <span class="t-dim">id=501  changed  price: expected 2121.00, got 212100.00 (originally 21.21)</span>
+      <span class="t-dim">id=1  changed  price: expected 12760.00, got 1276000.00 (originally 127.60)</span>
 
   <span class="t-b">Likely causes</span>
-    <span class="t-warn">●</span> <span class="t-b">Work is applied twice after a restart</span> <span class="t-dim">(ambiguous-commit@3, crash@7, …)</span>
+    <span class="t-warn">●</span> <span class="t-b">Work is applied twice after a restart</span> <span class="t-dim">(ambiguous-commit@3, statement-timeout@14, …)</span>
       Save progress in the same transaction as each batch, or make each change
       conditional so applying it again does nothing.
 
-  <span class="t-b">Reproduce</span>  <span class="t-acc">backfilllab run examples/prices-to-cents/in-place.scenario.ts --seed 7 --trial crash@7</span></pre>
+  <span class="t-b">Reproduce</span>  <span class="t-acc">backfilllab run examples/prices-to-cents/in-place.scenario.ts --seed 7 --trial ambiguous-commit@3</span></pre>
     </figure>
   </div>
 </section>
