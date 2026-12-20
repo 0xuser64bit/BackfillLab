@@ -58,10 +58,10 @@ function expectWrongResultAfterFault(trial: TrialReport): void {
 }
 
 /**
- * Each example directory, with what its run must show. prices-to-cents
- * tries every fault at every commit, so its verdict cannot depend on which
- * commits the seed picks; the others use seed 7's plan, whose anchor
- * commits always include the ones these bugs need.
+ * Each example directory, with what its run must show. Those run with
+ * --exhaustive try every fault at every commit, so their verdicts cannot
+ * depend on which commits the seed picks; the others use seed 7's plan,
+ * whose anchor commits always include the ones these bugs need.
  */
 const EXAMPLE_CHECKS: Record<
   string,
@@ -70,6 +70,81 @@ const EXAMPLE_CHECKS: Record<
     readonly check: (report: RunReport) => void;
   }
 > = {
+  "archive-orders": {
+    // Exhaustive so every fault kind strikes at every commit: the seed puts
+    // exactly 1,000 orders before the cutoff, so the broken version always
+    // makes 4 batches of a copy commit and a delete commit.
+    options: ["--exhaustive"],
+    check(report) {
+      const copyThenDelete = scenarioNamed(
+        report,
+        "archive-orders (copy, then delete)",
+      );
+      expect(copyThenDelete.passed).toBe(false);
+      const failedTrials = failed(copyThenDelete);
+      // A batch is left copied but not deleted after a copy commit that
+      // succeeded (crash, ambiguous commit) or a delete that rolled back
+      // (connection loss, statement and lock timeouts); every other trial
+      // passes.
+      const copies = [1, 3, 5, 7];
+      const deletes = [2, 4, 6, 8];
+      expect(failedTrials.map((trial) => trial.id).sort()).toEqual(
+        [
+          ...["crash", "ambiguous-commit"].flatMap((kind) =>
+            copies.map((commit) => `${kind}@${commit}`),
+          ),
+          ...["connection-loss", "statement-timeout", "lock-timeout"].flatMap(
+            (kind) => deletes.map((commit) => `${kind}@${commit}`),
+          ),
+        ].sort(),
+      );
+      for (const trial of failedTrials) {
+        // Stuck, not silently wrong: every restart copies a batch the
+        // archive already holds and stops on its primary key.
+        expect(trial.execution.outcome).toBe("failed");
+        expect(trial.execution.attempts.at(-1)?.stderr).toContain(
+          "orders_archive_pkey",
+        );
+        expect(trial.failures).toEqual(
+          expect.arrayContaining([
+            {
+              check: "execution",
+              message: expect.stringMatching(
+                /^the backfill still failed after \d+ restarts? \(exit status 1\)$/,
+              ),
+            },
+            {
+              check: "invariant",
+              message: expect.stringContaining(
+                'invariant "no order is both live and archived" failed',
+              ),
+            },
+          ]),
+        );
+      }
+      expect(copyThenDelete.hints.map((hint) => hint.title)).toContain(
+        "It does not recover from interruptions",
+      );
+
+      const moveInOneStatement = scenarioNamed(
+        report,
+        "archive-orders (move in one statement)",
+      );
+      expect(moveInOneStatement.passed).toBe(true);
+      // Passing means something only if faults struck between its batches.
+      const commits =
+        moveInOneStatement.trials.find((trial) => trial.kind === "clean")
+          ?.execution.commits ?? 0;
+      expect(commits).toBeGreaterThan(1);
+      expect(
+        moveInOneStatement.trials.filter((trial) => trial.status === "passed")
+          .length,
+      ).toBe(moveInOneStatement.trials.length);
+      expect(
+        moveInOneStatement.trials.filter((trial) => trial.kind === "fault"),
+      ).toHaveLength(FAULT_KINDS.length * commits);
+    },
+  },
   "email-normalize": {
     options: [],
     check(report) {
