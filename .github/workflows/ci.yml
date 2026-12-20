@@ -95,9 +95,9 @@ jobs:
           npx backfilllab doctor
           npx backfilllab init
           npx backfilllab run backfills --seed 1 --junit backfilllab.xml
-      - name: Run the examples (five are broken on purpose)
+      - name: Run the examples (six are broken on purpose)
         run: |
-          echo "### Example run: five examples are broken on purpose" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Example run: six examples are broken on purpose" >> "$GITHUB_STEP_SUMMARY"
           status=0
           pnpm dev run examples --seed 7 --html "$RUNNER_TEMP/examples-report.html" || status=$?
           # 1 means some scenario failed, as the broken examples must.
