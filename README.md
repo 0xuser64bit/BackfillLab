@@ -112,9 +112,9 @@ To use it on your own project, build and pack it, then install the tarball
 as a dev dependency:
 
 ```bash
-pnpm build && pnpm pack                      # writes backfilllab-0.2.0.tgz
+pnpm build && pnpm pack                      # writes backfilllab-1.0.0.tgz
 cd ../your-project
-npm install --save-dev ../BackfillLab/backfilllab-0.2.0.tgz
+npm install --save-dev ../BackfillLab/backfilllab-1.0.0.tgz
 npx backfilllab init                         # writes backfills/example.scenario.ts
 npx backfilllab run backfills
 ```

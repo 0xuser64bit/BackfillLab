@@ -7,7 +7,7 @@ file; keep shared guidance here, not in them.
 ## Project
 
 BackfillLab is a local-first CLI for testing PostgreSQL backfill scripts
-against disposable databases. **Current state: 0.2.0.** `backfilllab run`
+against disposable databases. **Current state: 1.0.0.** `backfilllab run`
 interrupts an unmodified backfill at commit boundaries, restarts it and
 verifies the result against a calibrated clean run; `init` and `doctor`
 help users start. See the [README](README.md) for the user's view.
