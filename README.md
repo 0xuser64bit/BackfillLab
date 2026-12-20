@@ -104,6 +104,10 @@ pnpm dev doctor          # checks Node.js and that Docker can start PostgreSQL
 pnpm dev run examples    # 10 scenarios, 93 trials, about 12 seconds
 ```
 
+The last command exits with code 1 on purpose: each example comes in a
+broken and a fixed version, so five scenarios fail and five pass. Add
+`--html report.html` to open the result in a browser.
+
 To use it on your own project, build and pack it, then install the tarball
 as a dev dependency:
 
