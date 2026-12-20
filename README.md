@@ -64,6 +64,7 @@ show up when that happens:
 | The backfill is run again after finishing | It is not idempotent and changes data again |
 | The application writes while the backfill runs | Read-modify-write loses the application's updates |
 | `OFFSET` pagination over rows being changed | Rows are skipped even without any interruption |
+| The whole table is locked and rewritten in one transaction | Application writes queue behind the lock, and there is no commit boundary to restart from |
 
 Unit tests rarely catch these, because they need a real database, a real
 process and an interruption at exactly the wrong moment. BackfillLab makes
@@ -111,11 +112,11 @@ git clone https://github.com/0xuser64bit/BackfillLab.git
 cd BackfillLab
 pnpm install --frozen-lockfile
 pnpm dev doctor          # checks Node.js and that Docker can start PostgreSQL
-pnpm dev run examples    # 12 scenarios, 113 trials, about 12 seconds
+pnpm dev run examples    # 14 scenarios, 124 trials, about 12 seconds
 ```
 
 The last command exits with code 1 on purpose: each example comes in a
-broken and a fixed version, so six scenarios fail and six pass. Add
+broken and a fixed version, so seven scenarios fail and seven pass. Add
 `--html report.html` to open the result in a browser.
 
 To use it on your own project, install the packaged CLI from the
@@ -191,7 +192,7 @@ the job summary automatically. See [Running in CI](docs/guide/ci.md).
 
 ## Examples
 
-[`examples/`](examples/README.md) holds six realistic backfills, each as a
+[`examples/`](examples/README.md) holds seven realistic backfills, each as a
 broken version and a fixed one. BackfillLab fails every broken one for the
 reason it demonstrates and passes every fixed one:
 
@@ -203,6 +204,7 @@ reason it demonstrates and passes every fixed one:
 | [welcome-credits](examples/welcome-credits) | Insert credits, then flag users in another transaction | crash, ambiguous commit, connection loss, statement/lock timeouts | One statement plus a unique index |
 | [silent-skip](examples/silent-skip) | Swallow a failed batch statement and advance the cursor | statement timeout, lock timeout | Let the error stop the run so it restarts |
 | [archive-orders](examples/archive-orders) | Copy old orders to the archive, then delete them in another transaction | crash, ambiguous commit, connection loss, statement/lock timeouts | Delete and archive in one statement |
+| [titles-to-slugs](examples/titles-to-slugs) | The whole table locked, then every row updated in one transaction | limits (rows per commit, blocking locks) | Keyset batches, each its own short transaction |
 
 ## Safety
 

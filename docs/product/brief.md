@@ -68,7 +68,7 @@ deterministically, whether it is safe to interrupt and resume. It:
 ## Current status
 
 Version 1.0.0: the `run`, `init` and `doctor` commands and every capability
-above, with six example backfills (each broken and fixed) in `examples/`.
+above, with seven example backfills (each broken and fixed) in `examples/`.
 
 ## Next
 

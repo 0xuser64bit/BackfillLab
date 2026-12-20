@@ -44,7 +44,7 @@ First release.
 - Scenario files in TypeScript or JavaScript, validated before anything
   runs, with SQL or command setup steps. A scenario that Node.js loads as
   CommonJS fails with the rename or package.json change that fixes it.
-- Six example backfills in `examples/`, each in a broken and a fixed
+- Seven example backfills in `examples/`, each in a broken and a fixed
   version.
 
 [1.0.0]: https://github.com/0xuser64bit/BackfillLab/releases/tag/v1.0.0

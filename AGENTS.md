@@ -50,7 +50,7 @@ pnpm dev --help                  # run the CLI from source
 | `src/reporting/` | The report model and its terminal, JSON, HTML, JUnit and Markdown renderings |
 | `src/scaffold/` | Files `backfilllab init` writes |
 | `src/shared/` | Cross-cutting primitives: `BackfillLabError`, `ExitCode`, logger, seeded random |
-| `examples/` | Six example backfills, each broken and fixed; run end to end by the integration tests |
+| `examples/` | Seven example backfills, each broken and fixed; run end to end by the integration tests |
 | `test/unit/` | Fast, Docker-free tests; mirrors `src/` |
 | `test/integration/` | Tests against a real disposable PostgreSQL container, including the CLI end to end |
 | `test/support/` | Test helpers: `runCli`, `createTestDatabase`, result builders, pinned image |

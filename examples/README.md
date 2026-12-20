@@ -1,15 +1,15 @@
 # Examples
 
-Six realistic backfills, each written twice: once with a bug that only
-shows up under interruption, retries, server-side errors or concurrent
-traffic, and once fixed. Run them all (about 12 seconds once the PostgreSQL
-image is pulled):
+Seven realistic backfills, each written twice: once with a bug that only
+shows up under interruption, retries, server-side errors, concurrent
+traffic or the limits a production database sets, and once fixed. Run them
+all (about 12 seconds once the PostgreSQL image is pulled):
 
 ```bash
 pnpm dev run examples --seed 7 --html report.html
 ```
 
-Six scenarios fail and six pass. That is the point: each broken version
+Seven scenarios fail and seven pass. That is the point: each broken version
 fails for the reason it demonstrates, and the report says which rows went
 wrong and why.
 
@@ -21,6 +21,7 @@ wrong and why.
 | [`welcome-credits`](welcome-credits) | `flag-after-insert`: inserts a welcome credit per user, then marks the users as credited in a second transaction. | An interruption between the two transactions gives users a second credit on restart. | `one-transaction`: inserts and flags in one statement, with a unique index as a second line of defense. |
 | [`silent-skip`](silent-skip) | `swallow-errors`: converts invoice amounts in batches, logs a failed batch statement and moves the cursor past it. | A dropped connection would kill the next query, so only a statement or lock timeout shows the bug: the process exits 0 and never restarts, leaving the failed batch's rows unconverted. | `propagate-errors`: lets a failed batch stop the process so the job runner restarts it; each batch selects only rows that still need converting. |
 | [`archive-orders`](archive-orders) | `copy-then-delete`: copies a batch of old orders into `orders_archive`, then deletes it from `orders` in a second transaction. | An interruption between the two leaves the batch both live and archived. Every restart copies it again and stops on the archive's primary key, so the job never finishes. | `move-in-one-statement`: deletes a batch and inserts exactly the deleted rows into the archive in one statement (`WITH moved AS (DELETE … RETURNING …) INSERT …`). |
+| [`titles-to-slugs`](titles-to-slugs) | `lock-then-update`: locks `articles` in exclusive mode "so nobody changes rows meanwhile", then writes every slug in one `UPDATE` inside that one transaction. | The data comes out exactly right, so staging shows nothing: every invariant holds and only the limits fail. One commit writes all 2,500 rows, and the table lock makes every application write wait for the whole run. | `batched-updates`: keyset batches by `id` of 250 rows, each `UPDATE` its own short transaction, computing the slug in the database. Restarts and reruns select only rows whose `slug` is still `NULL`. |
 
 Each directory has a shared `schema.sql` and `seed.sql` (synthetic data
 only), two `*.scenario.ts` files and the two backfills, plain Node.js
