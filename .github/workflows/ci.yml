@@ -89,15 +89,15 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           mkdir consumer && cd consumer
+          # npm init writes "type": "commonjs": the scaffold must load anyway.
           npm init --yes > /dev/null
-          npm pkg set type=module
           npm install --save-dev --no-audit --no-fund "$RUNNER_TEMP"/backfilllab-*.tgz pg
           npx backfilllab doctor
           npx backfilllab init
           npx backfilllab run backfills --seed 1 --junit backfilllab.xml
-      - name: Run the examples (four are broken on purpose)
+      - name: Run the examples (five are broken on purpose)
         run: |
-          echo "### Example run: four examples are broken on purpose" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Example run: five examples are broken on purpose" >> "$GITHUB_STEP_SUMMARY"
           status=0
           pnpm dev run examples --seed 7 --html "$RUNNER_TEMP/examples-report.html" || status=$?
           # 1 means some scenario failed, as the broken examples must.
