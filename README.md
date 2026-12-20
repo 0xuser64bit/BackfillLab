@@ -118,13 +118,13 @@ The last command exits with code 1 on purpose: each example comes in a
 broken and a fixed version, so five scenarios fail and five pass. Add
 `--html report.html` to open the result in a browser.
 
-To use it on your own project, build and pack it, then install the tarball
-as a dev dependency:
+To use it on your own project, install the packaged CLI from the
+[v1.0.0 release](https://github.com/0xuser64bit/BackfillLab/releases/tag/v1.0.0)
+as a dev dependency, with `pg`, which the example backfill uses:
 
 ```bash
-pnpm build && pnpm pack                      # writes backfilllab-1.0.0.tgz
-cd ../your-project
-npm install --save-dev ../BackfillLab/backfilllab-1.0.0.tgz
+cd your-project
+npm install --save-dev https://github.com/0xuser64bit/BackfillLab/releases/download/v1.0.0/backfilllab-1.0.0.tgz pg
 npx backfilllab init                         # writes backfills/example.scenario.mts
 npx backfilllab run backfills
 ```

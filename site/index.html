@@ -745,10 +745,8 @@ figure{margin:0}
         </div>
         <div class="code-block">
           <div class="code-head"><span class="code-title">2 · Use it in your project</span><button type="button" class="copy" aria-label="Copy install commands">Copy</button></div>
-<pre><code><span class="c"># in the BackfillLab clone</span>
-<span class="k">pnpm</span> build &amp;&amp; <span class="k">pnpm</span> pack   <span class="c"># writes a tarball in the repo root</span>
-<span class="k">cd</span> ../your-project
-<span class="k">npm</span> install -D ../BackfillLab/backfilllab-*.tgz pg
+<pre><code><span class="k">cd</span> your-project
+<span class="k">npm</span> install -D https://github.com/0xuser64bit/BackfillLab/releases/download/v1.0.0/backfilllab-1.0.0.tgz pg
 <span class="k">npx</span> backfilllab init     <span class="c"># writes backfills/example.scenario.mts</span>
 <span class="k">npx</span> backfilllab run backfills</code></pre>
         </div>
