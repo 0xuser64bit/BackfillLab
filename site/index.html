@@ -349,9 +349,9 @@ figure{margin:0}
         </div>
       </div>
       <dl class="specimen-stats">
-        <div><dt>Scenarios</dt><dd>5/10 <small>passed</small></dd></div>
-        <div><dt>Trials</dt><dd>79/93 <small>passed</small></dd></div>
-        <div><dt>Failed</dt><dd>14 <small>trials</small></dd></div>
+        <div><dt>Scenarios</dt><dd>6/12 <small>passed</small></dd></div>
+        <div><dt>Trials</dt><dd>94/113 <small>passed</small></dd></div>
+        <div><dt>Failed</dt><dd>19 <small>trials</small></dd></div>
       </dl>
       <figure class="specimen-figure">
         <figcaption><span>prices-to-cents (in place)</span><span class="fig-right">18 commits · 10 trials</span></figcaption>
@@ -632,7 +632,7 @@ figure{margin:0}
     <header class="section-head">
       <div>
         <p class="kicker">§ 04 / The evidence</p>
-        <h2 id="examples-title">Five real bugs, caught and fixed.</h2>
+        <h2 id="examples-title">Six real bugs, caught and fixed.</h2>
       </div>
       <p class="section-lede">The repository ships each example twice: a version with a bug that only shows up under interruption, retries, server-side errors or concurrent traffic, and a fixed one. BackfillLab fails every broken version for the reason it demonstrates, and passes every fix.</p>
     </header>
@@ -671,6 +671,12 @@ figure{margin:0}
             <td data-label="Broken version">Swallow a failed batch statement and advance the cursor</td>
             <td data-label="Caught by"><div class="caught"><span class="catch"><svg viewBox="-10 -10 20 20" aria-hidden="true"><rect x="-7" y="-7" width="14" height="14"/></svg>statement timeout</span><span class="catch"><svg viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0 -8L7 -4V4L0 8L-7 4V-4Z"/></svg>lock timeout</span></div></td>
             <td data-label="Fixed version">Let the error stop the run so it restarts</td>
+          </tr>
+          <tr>
+            <td data-label="Example"><a class="example-name" href="https://github.com/0xuser64bit/BackfillLab/tree/main/examples/archive-orders"><code>archive-orders</code></a></td>
+            <td data-label="Broken version">Copy old orders to the archive, then delete them in another transaction</td>
+            <td data-label="Caught by"><div class="caught"><span class="catch"><svg viewBox="-10 -10 20 20" aria-hidden="true"><circle r="6.5"/></svg>every fault kind</span></div></td>
+            <td data-label="Fixed version">Delete and archive in one statement</td>
           </tr>
         </tbody>
       </table>
@@ -729,7 +735,7 @@ figure{margin:0}
     <header class="section-head">
       <div>
         <p class="kicker">§ 06 / Run it</p>
-        <h2 id="start-title">Ten scenarios, 93 trials, about twelve seconds.</h2>
+        <h2 id="start-title">Twelve scenarios, 113 trials, about twelve seconds.</h2>
       </div>
       <p class="section-lede">Needs Node.js 26+ and Docker. Start against the bundled examples, then point it at your own backfill. Nothing is published to npm yet; install from the tarball for now.</p>
     </header>
