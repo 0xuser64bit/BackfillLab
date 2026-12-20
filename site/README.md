@@ -1,8 +1,9 @@
 # Project site
 
 The static page at <https://backfilllab.vercel.app>, deployed with Vercel:
-`index.html` (hand-written, no build step) and `report.html`, the HTML
-report of a real run of `examples/`.
+`index.html` (hand-written, no build step), `report.html`, the HTML
+report of a real run of `examples/`, and `og.png`, the 1200×630 image link
+previews show.
 
 ## Regenerate the example report
 
@@ -21,7 +22,7 @@ Copy `report.html` here and check it for anything personal before committing.
 ## Deploy
 
 The Vercel project's Root Directory is `site`, so pushes to `main` deploy
-these two pages with no build step. Deploy manually from the repository root:
+these files with no build step. Deploy manually from the repository root:
 
 ```bash
 vercel deploy --prod -p backfilllab
