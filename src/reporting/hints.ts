@@ -1,6 +1,50 @@
 import type { ScenarioResult, TrialResult } from "../engine/result.ts";
 import type { Hint } from "./report.ts";
 
+const BLOCKING_LOCK_ADVICE =
+  "The backfill took locks that block reads or writes on whole tables. Use CREATE INDEX CONCURRENTLY, add constraints as NOT VALID and VALIDATE them separately, and keep schema changes out of the backfill.";
+
+const SCHEMA_CHANGE_TAGS = new Set([
+  "ALTER TABLE",
+  "CREATE INDEX",
+  "DROP INDEX",
+  "REINDEX",
+  "REFRESH MATERIALIZED VIEW",
+]);
+
+const DESTRUCTIVE_TAGS = new Set([
+  "TRUNCATE",
+  "DROP TABLE",
+  "CLUSTER",
+  "VACUUM",
+]);
+
+/** Advice for a blocking-lock failure, based on the statements it reported. */
+function blockingLockAdvice(trials: readonly TrialResult[]): string {
+  const tags = new Set(
+    trials.flatMap((trial) =>
+      trial.observations.blockingLocks.map((lock) => lock.tag),
+    ),
+  );
+  const parts: string[] = [];
+  if (tags.has("LOCK TABLE")) {
+    parts.push(
+      "The backfill locked a table with LOCK TABLE for the whole transaction. Drop the lock and update in small keyset batches whose row locks are brief, and make each batch idempotent instead of preventing concurrent changes.",
+    );
+  }
+  if ([...tags].some((tag) => SCHEMA_CHANGE_TAGS.has(tag))) {
+    parts.push(
+      "Use CREATE INDEX CONCURRENTLY, add constraints as NOT VALID and VALIDATE them separately, and keep schema changes out of the backfill.",
+    );
+  }
+  if ([...tags].some((tag) => DESTRUCTIVE_TAGS.has(tag))) {
+    parts.push(
+      "TRUNCATE, DROP TABLE, CLUSTER and VACUUM FULL hold an exclusive lock for the whole operation: run them in a maintenance window, or rebuild into a new table and swap it in with a short lock.",
+    );
+  }
+  return parts.length === 0 ? BLOCKING_LOCK_ADVICE : parts.join(" ");
+}
+
 /**
  * Turns failures into likely causes and fixes, by fixed rules. Hints are
  * guidance only: they never change a verdict (ADR 0008).
@@ -144,15 +188,16 @@ export function hintsFor(result: ScenarioResult): Hint[] {
     "Batches are too large",
     "Large transactions hold row locks longer, bloat WAL and replicas lag behind. Lower the batch size until every commit stays under limits.maxRowsPerCommit.",
   );
-  add(
-    failed.filter((trial) =>
-      trial.failures.some(
-        (failure) =>
-          failure.check === "limit" && failure.message.includes("locks"),
-      ),
+  const blockingLockFailures = failed.filter((trial) =>
+    trial.failures.some(
+      (failure) =>
+        failure.check === "limit" && failure.message.includes("locks"),
     ),
+  );
+  add(
+    blockingLockFailures,
     "It blocks the application",
-    "The backfill took locks that block reads or writes on whole tables. Use CREATE INDEX CONCURRENTLY, add constraints as NOT VALID and VALIDATE them separately, and keep schema changes out of the backfill.",
+    blockingLockAdvice(blockingLockFailures),
   );
   add(
     failed.filter((trial) =>

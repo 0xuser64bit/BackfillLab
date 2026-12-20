@@ -240,4 +240,182 @@ describe("hintsFor", () => {
       "A COMMIT that reported an error had succeeded",
     ]);
   });
+
+  describe("blocking lock advice", () => {
+    function blockingLockTrial(
+      locks: readonly { tag: string; sql: string }[],
+    ): TrialResult {
+      return trial({
+        passed: false,
+        failures: [
+          {
+            check: "limit",
+            message: `took locks that block application reads or writes: ${locks.map((lock) => lock.tag).join(", ")}`,
+          },
+        ],
+        observations: {
+          connections: 1,
+          statements: 12,
+          errors: [],
+          schemaChanges: [],
+          blockingLocks: locks,
+          protocolErrors: 0,
+        },
+      });
+    }
+
+    function blockingDetail(trials: TrialResult[]): string | undefined {
+      return hintsFor(scenario({ trials })).find(
+        (hint) => hint.title === "It blocks the application",
+      )?.detail;
+    }
+
+    const FALLBACK = "on whole tables";
+    const MARKERS = {
+      lockTable: "keyset batches",
+      schemaChange: "CREATE INDEX CONCURRENTLY",
+      exclusive: "maintenance window",
+    } as const;
+
+    function expectOnly(
+      detail: string | undefined,
+      branch: keyof typeof MARKERS,
+    ): void {
+      expect(detail).toContain(MARKERS[branch]);
+      expect(detail).not.toContain(FALLBACK);
+      for (const [other, marker] of Object.entries(MARKERS)) {
+        if (other !== branch) {
+          expect(detail).not.toContain(marker);
+        }
+      }
+    }
+
+    it("suggests keyset batches for an explicit LOCK TABLE", () => {
+      const detail = blockingDetail([
+        blockingLockTrial([
+          {
+            tag: "LOCK TABLE",
+            sql: "LOCK TABLE public.articles IN ACCESS EXCLUSIVE MODE",
+          },
+        ]),
+      ]);
+
+      expectOnly(detail, "lockTable");
+      expect(detail).toContain("idempotent");
+    });
+
+    it.each([
+      ["ALTER TABLE", "ALTER TABLE public.articles ADD COLUMN slug text"],
+      ["CREATE INDEX", "CREATE INDEX accounts_email ON accounts (email)"],
+      ["DROP INDEX", "DROP INDEX accounts_email"],
+      ["REINDEX", "REINDEX TABLE public.accounts"],
+      [
+        "REFRESH MATERIALIZED VIEW",
+        "REFRESH MATERIALIZED VIEW public.account_totals",
+      ],
+    ])("suggests online schema changes for %s", (tag, sql) => {
+      const detail = blockingDetail([blockingLockTrial([{ tag, sql }])]);
+
+      expectOnly(detail, "schemaChange");
+      expect(detail).toContain("NOT VALID");
+      expect(detail).toContain("keep schema changes out of the backfill");
+    });
+
+    it.each([
+      ["TRUNCATE", "TRUNCATE public.articles"],
+      ["DROP TABLE", "DROP TABLE public.articles_old"],
+      ["CLUSTER", "CLUSTER public.articles USING articles_pkey"],
+      ["VACUUM", "VACUUM FULL public.articles"],
+    ])("suggests a maintenance window for %s", (tag, sql) => {
+      const detail = blockingDetail([blockingLockTrial([{ tag, sql }])]);
+
+      expectOnly(detail, "exclusive");
+    });
+
+    it("includes both parts for LOCK TABLE together with a schema change", () => {
+      const detail = blockingDetail([
+        blockingLockTrial([
+          {
+            tag: "LOCK TABLE",
+            sql: "LOCK TABLE public.articles IN ACCESS EXCLUSIVE MODE",
+          },
+          {
+            tag: "ALTER TABLE",
+            sql: "ALTER TABLE public.articles ADD COLUMN slug text",
+          },
+        ]),
+      ]);
+
+      expect(detail).toContain(MARKERS.lockTable);
+      expect(detail).toContain(MARKERS.schemaChange);
+      expect(detail).not.toContain(MARKERS.exclusive);
+      expect(detail).not.toContain(FALLBACK);
+    });
+
+    it("merges the statements of every failing trial", () => {
+      const detail = blockingDetail([
+        {
+          ...blockingLockTrial([
+            {
+              tag: "LOCK TABLE",
+              sql: "LOCK TABLE public.articles IN ACCESS EXCLUSIVE MODE",
+            },
+          ]),
+          id: "crash@3",
+        },
+        {
+          ...blockingLockTrial([
+            { tag: "TRUNCATE", sql: "TRUNCATE public.articles" },
+          ]),
+          id: "crash@5",
+        },
+      ]);
+
+      expect(detail).toContain(MARKERS.lockTable);
+      expect(detail).toContain(MARKERS.exclusive);
+      expect(detail).not.toContain(MARKERS.schemaChange);
+      expect(detail).not.toContain(FALLBACK);
+    });
+
+    it("ignores blocking locks on trials that failed for another reason", () => {
+      const detail = blockingDetail([
+        {
+          ...blockingLockTrial([
+            {
+              tag: "LOCK TABLE",
+              sql: "LOCK TABLE public.articles IN ACCESS EXCLUSIVE MODE",
+            },
+          ]),
+          id: "crash@3",
+        },
+        {
+          ...blockingLockTrial([
+            { tag: "TRUNCATE", sql: "TRUNCATE public.articles" },
+          ]),
+          id: "crash@5",
+          failures: [{ check: "state", message: "differs" }],
+        },
+      ]);
+
+      expectOnly(detail, "lockTable");
+    });
+
+    it("falls back to the general advice when the statements are unknown", () => {
+      const detail = blockingDetail([
+        trial({
+          passed: false,
+          failures: [
+            {
+              check: "limit",
+              message: "took locks that block application reads or writes",
+            },
+          ],
+        }),
+      ]);
+
+      expect(detail).toContain(FALLBACK);
+      expect(detail).not.toContain(MARKERS.lockTable);
+      expect(detail).not.toContain(MARKERS.exclusive);
+    });
+  });
 });
