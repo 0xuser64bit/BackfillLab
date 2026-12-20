@@ -25,7 +25,7 @@ export default {
 `satisfies ScenarioDefinition` (or `defineScenario({...})`) gives editor
 completion; the type import is erased when Node.js loads the file. Unknown
 keys and invalid values are rejected before anything runs, with the path of
-each problem (for example `faults.trials must be a whole number from 0 to
+each problem (for example `faults.trials: must be a whole number from 0 to
 1000`).
 
 ## Top-level fields
@@ -66,11 +66,12 @@ Each is one step or a list of steps, run in order:
   words, but no shell runs it: use a list (`["sh", "-c", "…"]`) when you
   need one.
 - Use synthetic data only. `example.test` addresses are a good habit.
-After setup, the database is frozen as a template, and every run of the
-backfill starts from an exact copy of it, so seed data is identical in
-every trial. Values the backfill itself generates (`now()`,
-`gen_random_uuid()`) differ between runs; such columns are excluded from
-comparison automatically.
+After setup, the database is frozen as a template, and every trial starts
+from a copy of it, except the `rerun` trial, which starts from the finished
+clean run; seed data is identical in every trial. Values the backfill
+itself generates (`now()`, `gen_random_uuid()`) differ between runs; such
+columns are compared only as NULL or not NULL, or excluded entirely when
+that differs too, and the report lists them.
 
 ## `backfill`
 
@@ -93,13 +94,15 @@ also receives:
 | `BACKFILLLAB_TRIAL` | The trial: `clean`, `calibration`, `crash@3`, `rerun`, `concurrent`, … |
 | `BACKFILLLAB_ATTEMPT` | `1` for the first run, `2` after the first restart, … |
 
-Only a few variables come from your shell (`PATH`, `HOME`, locale and
-temporary-directory settings); anything else, such as cloud credentials or a
-real `DATABASE_URL`, is withheld unless you list it in `inheritEnv`.
+Only a few variables come from your shell (`PATH`, `HOME`, user and shell
+settings, locale, time zone and temporary-directory settings); anything
+else, such as cloud credentials, is withheld unless you list it in
+`inheritEnv`. The connection variables (`DATABASE_URL` and `PG*`) always
+point at the disposable database and cannot be overridden or inherited.
 
-The backfill passes when its last attempt exits with status 0. After a
-fault, BackfillLab restarts it, as a job runner would, up to
-`faults.maxRestarts` times.
+The backfill passes when its last attempt exits with status 0. In a fault
+trial, BackfillLab restarts it after a failed attempt, as a job runner
+would, up to `faults.maxRestarts` times.
 
 ## `invariants`
 
@@ -130,8 +133,8 @@ Fault kinds strike relative to a write commit the proxy observes:
 - `crash`: the commit is durable, then the process is killed with SIGKILL
   before it hears back.
 - `ambiguous-commit`: the commit is durable, then every connection drops
-  before the client hears back. The process sees an error for a `COMMIT`
-  that succeeded.
+  before the client hears back. The process sees an error for a commit that
+  succeeded.
 - `connection-loss`: every connection drops just before the commit reaches
   the server, so the transaction rolls back.
 - `statement-timeout`: the transaction's first write statement fails with
@@ -165,17 +168,18 @@ concurrentWrites: {
 ```
 
 Adds a `concurrent` trial: while the backfill runs, workers execute the
-statements (picked by weight) until it finishes. The run seed fixes each
-worker's statement sequence and its session `random()` sequence, so only
-the interleaving with the backfill varies between runs. The trial passes when the
-backfill finishes, every invariant holds and the application's statements
-succeed: a statement that errors (for example a lock timeout while the
-backfill holds a lock) fails the trial with its SQLSTATE and message.
-Workload sessions set `lock_timeout = '10s'` and `statement_timeout = '30s'`
-so blocked application traffic fails instead of stalling the run. Its final
-state is not compared with the clean run, because the application changed
-data. Write the statements as the application would during the migration
-(for example writing both the old and the new column).
+statements (picked by weight, which defaults to 1) until it finishes. The
+run seed fixes each worker's statement sequence and its session `random()`
+sequence, so only the interleaving with the backfill varies between runs.
+The trial passes when the backfill finishes, every invariant holds and the
+application's statements succeed: a statement that errors (for example a
+lock timeout while the backfill holds a lock) fails the trial with its
+SQLSTATE and message. Workload sessions set `lock_timeout = '10s'` and
+`statement_timeout = '30s'` so blocked application traffic fails instead of
+stalling the run. Its final state is not compared with the clean run,
+because the application changed data. Write the statements as the
+application would during the migration (for example writing both the old
+and the new column).
 
 ## `compare`
 
@@ -186,15 +190,17 @@ compare: {
 },
 ```
 
-After each trial, every table is compared with the clean run's final state,
-row by row by primary key (tables without one are compared as multisets
-of rows). Columns that differ between the two clean runs
-(timestamps, random values) are excluded automatically; the report lists
-every exclusion. Use `ignoreTables` for bookkeeping tables (progress,
-locks), and `ignoreColumns` for values an interruption can legitimately
-change, such as identity or sequence values consumed by a rolled-back
-insert. When a primary-key column is ignored, the table is compared as a
-multiset of its other columns.
+After each fault or rerun trial, every table is compared with the clean
+run's final state, row by row by primary key (tables without one are
+compared as multisets of rows). Columns that differ between the two clean
+runs (timestamps, random values) are compared only as NULL or not NULL, or
+excluded when even that differs; a table whose row count, columns, primary
+key or row pairing differs between the two clean runs is excluded whole.
+The report lists every exclusion. Use `ignoreTables` for bookkeeping tables
+(progress, locks), and `ignoreColumns` for values an interruption can
+legitimately change, such as identity or sequence values consumed by a
+rolled-back insert. When a primary-key column is ignored, the table is
+compared as a multiset of its other columns.
 
 ## `limits`
 
@@ -208,7 +214,7 @@ multiset of its other columns.
 
 | Verdict | Meaning |
 | --- | --- |
-| passed | Same final state as the clean run, every invariant held, no limit broken. |
+| passed | The backfill finished, the final state matches the clean run, every invariant held, no limit was broken and (in the concurrent trial) every application statement succeeded. |
 | failed | One of those checks failed; the report shows which rows differ and how. |
 | not reached | The fault targeted a commit that run never made. |
 

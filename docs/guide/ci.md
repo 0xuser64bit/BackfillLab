@@ -2,8 +2,8 @@
 
 BackfillLab needs Node.js 26 and a Docker daemon, which GitHub-hosted Ubuntu
 runners provide. A run exits with `0` when every scenario passes, `1` when
-any fails or cannot run, and `2` on invalid usage, so it can gate a pull
-request like any test suite.
+any fails or cannot run, `2` on invalid usage and `130` when interrupted
+(Ctrl+C), so it can gate a pull request like any test suite.
 
 ## GitHub Actions
 
@@ -39,8 +39,8 @@ jobs:
 
 - When `GITHUB_STEP_SUMMARY` is set, BackfillLab appends its Markdown
   summary to the job summary: the verdict, a table of scenarios and, for
-  each failure, a sample row, the likely cause and the command to reproduce
-  it locally.
+  each failing scenario, its failing trials, sample differing rows, the
+  likely causes and a command to reproduce it locally.
 - `--junit` writes JUnit XML that test-report actions and most CI systems
   display per scenario and trial. Faults that were never reached are
   reported as skipped.
@@ -53,8 +53,10 @@ jobs:
 
 ## Reproducing a CI failure locally
 
-Every report prints the seed, and every failing trial has a reproduce
-command, for example:
+The terminal, JSON, HTML and Markdown reports print the seed, and the JSON
+and HTML reports give every failing trial a reproduce command (the terminal
+and Markdown summary show one for the first failing trial of each
+scenario), for example:
 
 ```bash
 npx backfilllab run backfills/prices.scenario.ts --seed 2841922 --trial crash@7

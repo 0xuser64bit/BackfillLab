@@ -87,14 +87,17 @@ that moment reproducible.
      restarted, as your job runner would;
    - **rerun** runs the finished backfill again: nothing should change;
    - **concurrent** runs application statements alongside the backfill.
-4. **Verify each trial deterministically:** compare every table with the
-   clean run, check your invariants, and enforce limits (rows per commit,
-   transaction duration, blocking locks). Application statements that fail
-   during the concurrent trial fail it too. An AI or heuristic never decides
-   a verdict; rule-based hints only suggest a likely cause.
+4. **Verify each trial deterministically:** compare each fault and rerun
+   trial's tables with the clean run, check your invariants, and enforce
+   limits (rows per commit, transaction duration, blocking locks).
+   Application statements that fail during the concurrent trial fail it
+   too. An AI or heuristic never decides a verdict; rule-based hints only
+   suggest a likely cause.
 5. **Report** in the terminal, plus JSON, self-contained HTML, JUnit XML and
-   a Markdown summary. Every trial prints a reproduce command; the seed
-   fixes the data and the plan, so a failure replays exactly.
+   a Markdown summary. Every failing trial has a reproduce command in the
+   JSON and HTML reports, and the terminal and Markdown summary print one
+   for the first failing trial of each scenario; the seed fixes the data and
+   the fault plan, so the same trial runs on the same data and fault.
 
 Fault positions are chosen from the seed, starting with the commits where
 bugs cluster: the first, the last and the middle one. `--exhaustive` tries
@@ -167,9 +170,9 @@ Every option is documented in the [scenario reference](docs/guide/scenarios.md).
 
 | Command | What it does |
 | --- | --- |
-| `backfilllab run [scenarios...]` | Runs scenario files or directories (default: every `*.scenario.ts` below the current directory) |
+| `backfilllab run [scenarios...]` | Runs scenario files or directories (default: every `*.scenario.{ts,mts,js,mjs}` below the current directory) |
 | `backfilllab init [directory]` | Writes an example scenario that passes, to copy and adapt (default: `backfills/`) |
-| `backfilllab doctor` | Checks Node.js, Docker and the PostgreSQL image |
+| `backfilllab doctor [--image <image>]` | Checks Node.js, Docker and the PostgreSQL image (default `postgres:18.7-alpine`) |
 
 Useful `run` options:
 
@@ -185,10 +188,12 @@ Useful `run` options:
 | `--html <file>` | Self-contained HTML report with a fault timeline and row diffs |
 | `--junit <file>` / `--markdown <file>` | JUnit XML for CI test views / Markdown summary |
 | `--verbose` | Shows every trial and streams the backfill's output |
+| `--no-color` | Disables colors in the terminal report |
 
 Exit codes: `0` every scenario passed, `1` a scenario failed or could not
-run, `2` invalid usage. In GitHub Actions the Markdown summary is added to
-the job summary automatically. See [Running in CI](docs/guide/ci.md).
+run, `2` invalid usage, `130` interrupted (Ctrl+C). In GitHub Actions the
+Markdown summary is added to the job summary automatically. See
+[Running in CI](docs/guide/ci.md).
 
 ## Examples
 
@@ -228,15 +233,17 @@ BackfillLab is precise about what it can see, and its reports say so:
 - Statement-error faults substitute the targeted simple query or unnamed
   extended-protocol statement. A named server-side prepared statement is
   left untouched, and the trial reports the fault as not reached.
-- Only PostgreSQL is supported, in Docker. Each trial copies the template
-  database, so scenarios should use small synthetic datasets (thousands of
-  rows, not millions).
+- Only PostgreSQL is supported, in Docker. Each trial starts from a copy of
+  the template database, except the rerun trial, which starts from the
+  finished clean run, so scenarios should use small synthetic datasets
+  (thousands of rows, not millions).
 - Columns that differ between two clean runs (timestamps, random values)
-  are excluded from comparison automatically and listed in the report.
-  Identity and sequence values can still differ after an interruption,
-  because a rolled-back insert consumes them: list such columns in
-  `compare.ignoreColumns`, and the table is compared as a multiset of its
-  other columns.
+  are compared only as NULL or not NULL, or excluded when even that
+  differs, and listed in the report. Identity and sequence values can still
+  differ after an interruption, because a rolled-back insert consumes them:
+  list such columns in `compare.ignoreColumns`; when an ignored column is
+  part of the primary key, the table is compared as a multiset of its other
+  columns.
 
 More in [how BackfillLab works](docs/guide/how-it-works.md).
 
