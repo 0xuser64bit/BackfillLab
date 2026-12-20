@@ -13,28 +13,38 @@ differ, a likely cause and a one-line command that reproduces it.
 HTML report](https://backfilllab.vercel.app/report) from a real run of the
 [examples](examples/README.md)
 
-```text
-✗ FAIL  prices-to-cents (in place, separate checkpoint)  · 10 trials · 1.3s
-    ✓ clean               clean run: 18 commits, 2009 rows written
-    ✓ connection-loss@2   connections dropped before commit 2, 1 restart
-    ✗ ambiguous-commit@3  connections dropped after commit 3, 1 restart
-                          the final state differs from the clean run in 1 table (public.products)
-    ✗ crash@7             process killed after commit 7, 1 restart
-                          the final state differs from the clean run in 1 table (public.products)
-    ✓ rerun               second run on the finished result: 2 commits
+[![The HTML report for a backfill that saves its checkpoint in a separate transaction: an ambiguous commit at commit 3 makes it redo a batch, and the row diff shows prices multiplied by 100 twice](docs/images/report.png)](https://backfilllab.vercel.app/report)
 
-  crash@7
+The same run in the terminal (abridged):
+
+```text
+✗ FAIL  prices-to-cents (in place, separate checkpoint)  examples/prices-to-cents/in-place.scenario.ts · 10 trials · 885ms
+    ✓ clean                 clean run: 18 commits, 2009 rows written
+    ✓ crash@2               process killed after commit 2, 1 restart
+    ✗ ambiguous-commit@3    connections dropped after commit 3, 1 restart
+                            the final state differs from the clean run in 1 table (public.products)
+                            invariant "prices are plausible (at most $1,000.00 in cents)" failed: 246 rows violate it
+    ✗ statement-timeout@14  statement cancelled by statement timeout at commit 14, 1 restart
+                            the final state differs from the clean run in 1 table (public.products)
+    ✓ connection-loss@17    connections dropped before commit 17, 1 restart
+    ✓ rerun                 second run on the finished result: 2 commits
+    …
+
+  ambiguous-commit@3
+    fault struck on:
+      UPDATE products SET price = price * 100 WHERE id = ANY($1)
     public.products: 250 rows changed (250 changed differently)
-      id=501  changed  price: expected 2121.00, got 212100.00 (originally 21.21)
+      id=1  changed  price: expected 12760.00, got 1276000.00 (originally 127.60)
 
   Likely causes
-    ● Work is applied twice after a restart (ambiguous-commit@3, crash@7, …)
+    ● Work is applied twice after a restart (ambiguous-commit@3, statement-timeout@14, statement-timeout@18)
       Rows hold values that neither the clean run nor the original data had:
       after an interruption, the backfill redid work that had already committed.
       Save progress in the same transaction as each batch, or make each change
-      conditional so applying it again does nothing.
+      conditional so applying it again does nothing (for example UPDATE ...
+      WHERE price_cents IS NULL).
 
-  Reproduce  backfilllab run examples/prices-to-cents/in-place.scenario.ts --seed 7 --trial crash@7
+  Reproduce  backfilllab run examples/prices-to-cents/in-place.scenario.ts --seed 7 --trial ambiguous-commit@3
 ```
 
 ## Why
