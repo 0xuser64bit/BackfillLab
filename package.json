@@ -61,7 +61,7 @@
     "verify": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test:unit && pnpm run build"
   },
   "dependencies": {
-    "@testcontainers/postgresql": "^12.2.2",
+    "@testcontainers/postgresql": "^12.2.3",
     "commander": "^15.1.0",
     "pg": "^8.23.1"
   },
